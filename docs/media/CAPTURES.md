@@ -1,2 +1,10 @@
-- `docs/media/preview.png`: markdown source on the left, glow-rendered preview in the right split, focus still in the source; keys: `<leader>gm`; README section: Usage.
-- `docs/media/preview-updated.png`: after typing `- third` and `:w` the right split re-rendered with the new bullet; keys: `Go- third`, `Esc`, `:w`; README section: Usage (live update).
+- `docs/media/preview.png`: markdown source on the left, glow preview in a centred-right popup titled `glow: notes.md` with the footer legend `j/k scroll  q close`; focus stays in the source; keys: `<leader>gm`; README section: Usage.
+- `docs/media/preview-updated.png`: after typing `- third` and `:w` the popup re-rendered with the new nested bullet; keys: `Go`, `- third`, `Esc`, `:w`; README section: Usage (live update).
+- `docs/media/popup.png`: same popup as the first capture, taken by `docs/tapes/popup.tape`; keys: `<leader>gm`; README section: Usage.
+- `docs/media/popup-focused.png`: after `:MarkdownTuiview focus` the cursor is a block inside the popup (terminal normal mode), ruler `1,0-1`; keys: `:MarkdownTuiview focus`; README section: Usage (focus).
+- `docs/media/popup-closed.png`: after pressing `q` inside the popup, only the source buffer is left; keys: `q`; README section: Usage (focus).
+- `docs/media/takeover.png`: the source buffer was wiped (`:enew`, `:bwipeout! notes.md`); the rendered output now fills a normal window, status line `glow://notes.md [-]`; keys: `<leader>gm`, `:enew`, `:bwipeout! notes.md`; README section: Take-over.
+- `docs/media/takeover-name.png`: same state, cmdline after `:echo bufname()` reading `glow://notes.md`; README section: Take-over.
+- `docs/media/takeover-closed.png`: after `q` in the taken-over window the rendered buffer is gone and the window shows an empty buffer; keys: `q`; README section: Take-over.
+- Known visual quirk in every popup/take-over capture: glow's terminal buffer prints `[Process exited 0]` under the rendered text.
+- Not captured: the VimResized re-layout (it fails, see the verify report).
