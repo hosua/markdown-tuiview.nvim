@@ -14,3 +14,4 @@ Escape
 Type ":w" Enter
 Sleep 2s
 Screenshot docs/media/preview-updated.png
+Sleep 1s
