@@ -7,14 +7,17 @@ local M = {}
 M.defaults = {
   -- glow style name or path to a style JSON ("auto" follows the terminal).
   style = "auto",
-  -- Split width: a fraction of the editor (0 < w <= 1) or a column count (> 1).
+  -- Popup width, border included: a fraction of the editor (0 < w <= 1) or a column count (> 1).
   width = 0.5,
-  -- Which side the preview split opens on.
-  position = "right", -- "right" | "left"
+  -- Popup height, border included: a fraction of the usable editor rows or a row count (> 1).
+  height = 0.9,
+  -- Where the popup sits.
+  position = "right", -- "right" | "left" | "center"
   -- Quiet time after the last TextChanged before the preview re-renders.
   debounce_ms = 300,
-  -- Close the preview when its source buffer is wiped or hidden everywhere.
-  auto_close = true,
+  -- When the source buffer is deleted or its last window closes, keep the
+  -- rendered preview as a normal `glow://<name>` buffer instead of closing it.
+  takeover = true,
   -- Move the preview to the cursor's relative position in the source.
   sync_scroll = true,
 }

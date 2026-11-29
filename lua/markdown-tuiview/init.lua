@@ -16,12 +16,16 @@ end
 
 --- Close the preview of the current (or given) buffer.
 function M.stop(buf)
-  local p = require "markdown-tuiview.preview"
-  return p.stop((buf and buf ~= 0) and buf or vim.api.nvim_get_current_buf())
+  return require("markdown-tuiview.preview").stop(require("markdown-tuiview.preview").resolve(buf))
 end
 
 function M.toggle(buf)
   return require("markdown-tuiview.preview").toggle(buf)
+end
+
+--- Jump into the preview popup of the current (or given) buffer.
+function M.focus(buf)
+  return require("markdown-tuiview.preview").focus(buf)
 end
 
 return M

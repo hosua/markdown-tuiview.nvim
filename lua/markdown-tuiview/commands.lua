@@ -12,6 +12,9 @@ M.subcommands = {
   stop = function()
     require("markdown-tuiview").stop()
   end,
+  focus = function()
+    require("markdown-tuiview").focus()
+  end,
 }
 
 --- @param fargs string[]
