@@ -1,0 +1,2 @@
+- `docs/media/preview.png`: markdown source on the left, glow-rendered preview in the right split, focus still in the source; keys: `<leader>gm`; README section: Usage.
+- `docs/media/preview-updated.png`: after typing `- third` and `:w` the right split re-rendered with the new bullet; keys: `Go- third`, `Esc`, `:w`; README section: Usage (live update).
