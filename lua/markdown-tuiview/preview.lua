@@ -101,6 +101,28 @@ local function set_keys(s, buf)
   end, { buffer = buf, nowait = true, silent = true, desc = "close markdown preview" })
 end
 
+--- Drop the "[Process exited N]" line (and the blank rows around it) glow's
+--- terminal prints after exit, so the rendered text ends where glow's does.
+--- @param buf integer
+local function trim_exit_line(buf)
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local last = #lines
+  while last > 0 and (lines[last]:match "^%s*$" or lines[last]:match "^%[Process exited") do
+    last = last - 1
+  end
+  if last == #lines then
+    return
+  end
+  local was = vim.bo[buf].modifiable
+  vim.bo[buf].modifiable = true
+  pcall(vim.api.nvim_buf_set_lines, buf, last, -1, false, {})
+  vim.bo[buf].modifiable = was
+  vim.bo[buf].modified = false
+end
+
 --- @param s MarkdownTuiviewSession
 local function do_render(s)
   if not valid_win(s.win) or not vim.api.nvim_buf_is_valid(s.src_buf) then
@@ -120,13 +142,24 @@ local function do_render(s)
   local newbuf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_win_set_buf(s.win, newbuf)
   s.buf = newbuf
+  s.float.buf = newbuf -- popup.nvim's is_open() checks this; the scratch buffer is gone
   vim.bo[newbuf].bufhidden = "wipe"
+  vim.api.nvim_create_autocmd("TermClose", {
+    buffer = newbuf,
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        trim_exit_line(newbuf)
+      end)
+    end,
+  })
   set_keys(s, newbuf)
   vim.api.nvim_win_call(s.win, function()
     vim.fn.jobstart(render.command(cfg, s.tmp, cols), {
       term = true,
       on_exit = function()
         vim.schedule(function()
+          trim_exit_line(newbuf)
           if gen ~= s.gen or not valid_win(s.win) or s.buf ~= newbuf then
             return
           end
@@ -316,15 +349,21 @@ function M.start(src_buf)
   s.float, s.win, s.buf = f, f.win, f.buf
   sessions[src_buf] = s
   set_keys(s, f.buf)
-  float.on_resize(f, function()
-    float.configure(f, rect(s), title(s), footer, { footer_pos = "center" })
-    schedule(s, 50)
-  end)
 
   local function au(events, opts)
     opts.group = s.group
     vim.api.nvim_create_autocmd(events, opts)
   end
+  -- Own VimResized handler: float.on_resize guards on f.buf, which we keep
+  -- in step with the terminal buffer, but this does not depend on that.
+  au("VimResized", {
+    callback = function()
+      if valid_win(s.win) then
+        float.configure(f, rect(s), title(s), footer, { footer_pos = "center" })
+        schedule(s, 50)
+      end
+    end,
+  })
   au("BufWritePost", {
     buffer = src_buf,
     callback = function()

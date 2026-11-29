@@ -60,6 +60,29 @@ describe("preview popup", function()
     ok(not vim.api.nvim_win_is_valid(s.win), "popup closed")
   end)
 
+  it("re-lays out the popup on VimResized and hides the exit line", function()
+    vim.cmd "silent! %bwipeout!"
+    config.resolve { debounce_ms = 10 }
+    local src_buf = open_md "a.md"
+    ok(preview.start(src_buf))
+    local s = preview.get(src_buf)
+    vim.wait(3000, function()
+      return text(s.buf):find "Hello" ~= nil
+    end)
+    vim.wait(500)
+    ok(not text(s.buf):find "Process exited", "no exit line")
+    local cfg0 = vim.api.nvim_win_get_config(s.win)
+    local cols, lines = vim.o.columns, vim.o.lines
+    vim.o.columns, vim.o.lines = math.max(50, cols - 30), math.max(14, lines - 6)
+    vim.cmd "doautocmd VimResized"
+    local cfg1 = vim.api.nvim_win_get_config(s.win)
+    ok(cfg1.width ~= cfg0.width, ("width changed %d -> %d"):format(cfg0.width, cfg1.width))
+    ok(cfg1.col ~= cfg0.col, "col changed")
+    ok(cfg1.height ~= cfg0.height, "height changed")
+    vim.o.columns, vim.o.lines = cols, lines
+    preview.stop(src_buf)
+  end)
+
   it("takes over the rendered buffer when the source is wiped", function()
     vim.cmd "silent! %bwipeout!"
     config.resolve { debounce_ms = 10 }
