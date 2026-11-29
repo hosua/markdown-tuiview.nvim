@@ -9,6 +9,11 @@
 local this = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.runtimepath:prepend(root)
+-- popup.nvim (the preview window): POPUP_NVIM overrides the dev checkout.
+local popup = vim.env.POPUP_NVIM or vim.fn.expand "~/dev/hosua/nvim/submodules/popup.nvim"
+if vim.uv.fs_stat(popup) then
+  vim.opt.runtimepath:append(popup)
+end
 package.path = root .. "/tests/?.lua;" .. package.path
 
 local src = debug.getinfo(require("markdown-tuiview").setup, "S").source:gsub("^@", "")

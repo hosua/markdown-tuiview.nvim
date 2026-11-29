@@ -16,9 +16,9 @@ function M.check()
     h.error("glow not found in $PATH", { "Install glow v3: https://github.com/charmbracelet/glow" })
   end
   if pcall(require, "popup.float") then
-    h.ok "popup.nvim found (error popups)"
+    h.ok "popup.nvim found (preview window)"
   else
-    h.warn "popup.nvim not found: errors fall back to vim.notify"
+    h.error("popup.nvim not found (required for the preview popup)", { "Add hosua/popup.nvim as a dependency" })
   end
   -- Which copy is loaded matters when a dev checkout and a lazy clone coexist.
   local src = debug.getinfo(require("markdown-tuiview").setup, "S").source:gsub("^@", "")

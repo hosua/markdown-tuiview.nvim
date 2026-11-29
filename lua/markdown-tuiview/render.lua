@@ -16,6 +16,47 @@ function M.split_width(width, editor_cols)
   return math.max(20, math.min(math.floor(w), editor_cols - 10))
 end
 
+--- Outer rows (border included) for the popup.
+--- @param height number fraction (0 < h <= 1) or rows (> 1)
+--- @param editor_rows integer usable editor rows
+--- @return integer
+function M.popup_height(height, editor_rows)
+  local h = height
+  if type(h) ~= "number" or h <= 0 then
+    h = 0.9
+  end
+  if h <= 1 then
+    h = math.floor(editor_rows * h)
+  end
+  return math.max(5, math.min(math.floor(h), editor_rows))
+end
+
+--- Popup rectangle (content size, border excluded) inside the usable editor
+--- area. `min_width` keeps the footer legend from being clipped.
+--- @param cfg table resolved config
+--- @param editor { width: integer, height: integer }
+--- @param min_width integer|nil
+--- @return { row: integer, col: integer, width: integer, height: integer }
+function M.layout(cfg, editor, min_width)
+  local max_w = math.max(1, editor.width - 2)
+  local width = math.min(math.max(M.split_width(cfg.width, editor.width) - 2, min_width or 0), max_w)
+  local height = math.max(3, math.min(M.popup_height(cfg.height, editor.height) - 2, editor.height - 2))
+  local col
+  if cfg.position == "left" then
+    col = 0
+  elseif cfg.position == "center" then
+    col = math.floor((editor.width - width - 2) / 2)
+  else
+    col = editor.width - width - 2
+  end
+  return {
+    row = math.max(0, math.floor((editor.height - height - 2) / 2)),
+    col = math.max(0, col),
+    width = width,
+    height = height,
+  }
+end
+
 --- @param cfg table resolved config
 --- @param file string markdown file to render
 --- @param cols integer word-wrap width (the split width)
