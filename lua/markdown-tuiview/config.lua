@@ -8,16 +8,21 @@ M.defaults = {
   -- Which preview to use. "auto": the opentui.nvim markdown view when it and its binary are
   -- there, else glow. "mdview" or "glow" insist on one (and say so when it is missing).
   backend = "auto", -- "auto" | "mdview" | "glow"
-  -- Where the keyboard is after the preview opens (mdview only): in the preview ("preview", `e`
-  -- goes back to the source) or in the source ("source": the preview stays open while you edit).
-  focus = "preview", -- "preview" | "source"
+  -- Where the keyboard is after the preview opens (mdview only): in the source ("source": the preview
+  -- is a side window that stays open while you edit) or in the preview ("preview": `e` goes back to the source).
+  focus = "source", -- "source" | "preview"
+  -- A normal-mode key in the source that moves the cursor into the preview; false for none. Used when
+  -- focus = "source" (the window then does not take the cursor); `:MarkdownTuiview focus` and <C-w>w do the same.
+  focus_key = "<C-w>m", -- string | false
   -- glow style name or path to a style JSON ("auto" follows the terminal). glow only.
   style = "auto",
-  -- Popup width, border included: a fraction of the editor (0 < w <= 1) or a column count (> 1).
+  -- Width, border included: a fraction of the editor (0 < w <= 1) or a column count (> 1). For a window on
+  -- the right or left this is its size; a centred window also takes `height`.
   width = 0.5,
-  -- Popup height, border included: a fraction of the usable editor rows or a row count (> 1).
+  -- Height of a centred window, border included: a fraction of the usable editor rows or a row count (> 1).
+  -- A window on the right or left fills the editor's height.
   height = 0.9,
-  -- Where the popup sits.
+  -- Where the preview sits.
   position = "right", -- "right" | "left" | "center"
   -- Quiet time after the last TextChanged before the preview updates.
   debounce_ms = 150,

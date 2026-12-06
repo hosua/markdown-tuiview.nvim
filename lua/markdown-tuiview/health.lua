@@ -30,6 +30,20 @@ function M.check()
   h.start "markdown-tuiview: opentui.nvim markdown view"
   if have.mdview then
     h.ok "opentui.nvim with ui.app on MdView, and its binary"
+    local features = require("opentui.ui").features
+    local missing = vim.tbl_filter(function(name)
+      return not features[name]
+    end, { "app_position", "app_modal", "mdview_headings", "app_script_emit" })
+    if #missing == 0 then
+      h.ok "opentui.nvim has the side window, the heading api and the script emit step"
+    else
+      h.warn(
+        "this opentui.nvim lacks "
+          .. table.concat(missing, ", ")
+          .. ": the preview is a centred float that takes the cursor",
+        { "update opentui.nvim (wave F or later)" }
+      )
+    end
   else
     local report = which == "glow" and h.warn or h.error
     report(

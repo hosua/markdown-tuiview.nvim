@@ -12,5 +12,5 @@
 │                                                                              │
 │ Keys                                                                         │
 │                                                                              │
-│ 58%                                                                          │
+│ All                                                                          │
 ╰───── j k move  gg G first, last  ⏎ jump  s unsync  e source  q/Esc quit ─────╯

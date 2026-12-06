@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The opentui.nvim preview in the real config, in tmux, in a throwaway XDG tree: open a markdown
-# file, <leader>gm, type a heading in the source and see it appear in the preview, ⏎ jumps the
-# source to a heading, s and e, quit; then the contrast of the window in three themes.
+# file, <leader>gm (a side window on the right that leaves the cursor in the source), type a heading in
+# the source and see it appear in the preview, <C-w>m moves into the preview, ⏎ jumps the source to a
+# heading, q closes it; then the contrast of the window in three themes.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 core=$(realpath "${OPENTUI_DIR:-$HOME/dev/hosua/nvim/submodules/opentui.nvim}")
@@ -12,10 +13,12 @@ if [ ! -x "$core/bin/opentui-nvim" ]; then
   echo "skipping: the opentui-nvim binary was not found (build opentui.nvim, or set OPENTUI_DIR)"
   exit 0
 fi
-if ! grep -q "app_mdview" "$core/lua/opentui/features.lua" 2>/dev/null; then
-  echo "skipping: this opentui.nvim has no app_mdview"
-  exit 0
-fi
+for flag in app_mdview app_position app_modal mdview_headings; do
+  if ! grep -q "$flag" "$core/lua/opentui/features.lua" 2>/dev/null; then
+    echo "skipping: this opentui.nvim has no $flag"
+    exit 0
+  fi
+done
 # shellcheck disable=SC2034
 LIVE_ISOLATE="base46"
 # shellcheck source=/dev/null
@@ -86,22 +89,30 @@ contrast() { # title: the float whose title has it, in three themes
   done
 }
 
-echo "== <leader>gm opens the preview in the app"
+echo "== <leader>gm opens the preview as a side window; the cursor stays in the source"
 smoke_type ' gm'
 chk wait_screen '│ Title Alpha'
-chk smoke_expect 'e source'
-chk smoke_expect '⏎ jump'
-chk smoke_expect 's unsync'
+chk wait_screen 'Title Alpha.*╭'
+echo "== rule 07: without the keyboard the legend lists only the key that brings it"
+chk smoke_expect 'C-w m focus'
+chk smoke_reject 'e source'
+chk smoke_reject '⏎ jump'
 chk smoke_reject 'E[0-9]+:'
-echo "== e returns to the source; a heading typed there appears in the preview"
-smoke_type 'e'; sleep 1
+[ "$(rx "&filetype")" = markdown ] || { echo "  FAIL the cursor left the source (filetype $(rx "&filetype"))"; fail=1; }
+echo "== typing in the source needs no key to get back: a heading typed there appears in the preview"
 smoke_type 'Go## Typed heading'; smoke_keys Escape
 chk wait_screen '│ Typed heading'
 chk smoke_reject 'E[0-9]+:'
-echo "== contrast in three themes"
+echo "== contrast in three themes, window without the keyboard"
 contrast "a.md"
-echo "== :MarkdownTuiview focus comes back; G then ⏎ jumps the source to the last heading"
-smoke_type ':MarkdownTuiview focus'; smoke_keys Enter; sleep 1
+echo "== <C-w>m moves into the preview: its keys are listed; G then ⏎ jumps the source to the last heading"
+smoke_keys C-w; smoke_type 'm'; sleep 1
+[ "$(rx "&filetype")" = opentui ] || { echo "  FAIL <C-w>m did not focus the preview (filetype $(rx "&filetype"))"; fail=1; }
+chk smoke_expect 'e source'
+chk smoke_expect '⏎ jump'
+chk smoke_expect 's unsync'
+echo "== contrast in three themes, window with the keyboard"
+contrast "a.md"
 smoke_type 'G'; sleep 1
 smoke_keys Enter; sleep 1
 line=$(rx "line('.')"); echo "  source cursor line: $line"
