@@ -23,9 +23,13 @@ local function line_of(text, needle)
 end
 
 local notes, edited = read "notes.md", read "notes_edited.md"
+local TYPED = line_of(edited, "## Before usage")
 local function check(steps, args, size, theme)
-  args =
-    vim.tbl_extend("force", { md = notes, test = { after = edited, line = line_of(notes, "## Config") } }, args or {})
+  args = vim.tbl_extend(
+    "force",
+    { md = notes, test = { after = edited, line = line_of(notes, "## Config"), edit_line = TYPED } },
+    args or {}
+  )
   frames.check_app(ENTRY, args, steps, size or "80x16", theme)
 end
 
@@ -69,6 +73,17 @@ describe("preview frames", function()
     ok(has("preview-edit-before", "Config"))
     ok(has("preview-edit-after", "Config"), "still on Config after the edit")
     eq(body("preview-edit-before")[1], body("preview-edit-after")[1], "Config is still the first row")
+  end)
+
+  it("typing a new heading under the cursor brings it into view; an edit elsewhere does not move the view", function()
+    check {
+      { wait = "idle" },
+      { key = "D" },
+      { wait = "idle" },
+      { frame = "preview-typed-heading" },
+    }
+    ok(has("preview-typed-heading", "Before usage"), "the new heading is on screen")
+    ok(has("preview-typed-heading", "A heading typed in."))
   end)
 
   it("a new heading and paragraphs show up in the page", function()

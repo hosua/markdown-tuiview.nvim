@@ -13,4 +13,4 @@
 │ Keys                                                                         │
 │                                                                              │
 │ 58%                                                                          │
-╰─ j k move  gg G first, last  ^d ^u half page  ⏎ jump  s unsync  q/Esc quit ──╯
+╰───── j k move  gg G first, last  ⏎ jump  s unsync  e source  q/Esc quit ─────╯

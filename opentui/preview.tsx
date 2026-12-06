@@ -2,7 +2,8 @@
 // Lua over events. Lua owns the buffer; this file owns what is on screen.
 //
 // Events from Lua (`h:emit`):
-//   content { text }     the buffer's text changed: show it, keeping the view on the same heading
+//   content { text, line? }  the buffer's text changed: show it, keeping the view on the same heading
+//                            (or, when the source cursor (line) is now under another heading, on that one)
 //   heading { line }     the source cursor moved to this 1-based line: show the heading it is under
 // Handlers in Lua (`app.call`):
 //   goto_line { line }   ⏎: the source window goes to this line (the heading at the top of the view)
@@ -11,19 +12,20 @@
 //
 // Standalone (`opentui-nvim app opentui/preview.tsx --args-file=…`) every call rejects and no
 // event comes, so the frame tests pass `args.test`: `E` shows `test.after` as an edit and `F`
-// moves the source cursor to `test.line`. Both keys exist only when `args.test` does.
+// moves the source cursor to `test.line`, `D` shows `test.after` with the cursor on `test.edit_line`.
+// The keys exist only when `args.test` does.
 import { useRenderer } from "@opentui/react";
 import { AppWindow, useApp, useAppEvent } from "opentui-nvim/app";
 import type { PriorityItem } from "opentui-nvim/legend";
 import { type MdKey, MdView } from "opentui-nvim/mdview";
 import { useRef, useState } from "react";
-import { type Anchor, anchorOf, type Head, join, lineAtTop, rowForLine, scan, scrollFor } from "./model.ts";
+import { type Anchor, anchorOf, type Head, join, type Key, keyAtLine, lineAtTop, rowForLine, sameKey, scan, scrollFor } from "./model.ts";
 
 export interface PreviewArgs {
   md: string;
   /** Follow the source cursor with the view (`s` toggles). Default true. */
   sync?: boolean;
-  test?: { after?: string; line?: number };
+  test?: { after?: string; line?: number; edit_line?: number };
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: renderables are found by their shape, see `find`
@@ -59,6 +61,8 @@ function Preview({ args }: { args: PreviewArgs }) {
   const syncOn = useRef(sync);
   syncOn.current = sync;
   const shown = useRef("");
+  /** The heading the view last followed to, so an edit can tell "typed a new heading" from "typed in this one". */
+  const followed = useRef<Key | undefined>(undefined);
 
   const box = () => find(renderer.root, isScrollbox);
   const max = (b: Node) => Math.max(0, b.scrollHeight - b.viewport.height);
@@ -79,8 +83,9 @@ function Preview({ args }: { args: PreviewArgs }) {
    * frame that lays the new blocks out, so look after each of the next few frames (not on a timer: a
    * test renderer has no clock) until the renderer holds the new text and its headings line up.
    */
-  const restore = (a: Anchor, next: string) => {
+  const restore = (a: Anchor, next: string, line: number | undefined) => {
     let frames = 0;
+    const prev = followed.current;
     const done = () => queueMicrotask(() => renderer.removePostProcessFn(look));
     const look = () => {
       if (text.current !== next) return done();
@@ -89,8 +94,15 @@ function Preview({ args }: { args: PreviewArgs }) {
       shown.current = next;
       const h = md && md.content === next ? heads() : [];
       if (b && h.length > 0) {
-        const row = scrollFor(a, h, max(b));
-        if (row !== b.scrollTop) b.scrollTo(row);
+        const key = line !== undefined && syncOn.current ? keyAtLine(h, line) : undefined;
+        if (key && !sameKey(key, prev)) {
+          // the cursor is under a heading the view has not been at (a new one, typed): go there
+          followed.current = key;
+          b.scrollTo(Math.max(0, Math.min(rowForLine(h, line as number), max(b))));
+        } else {
+          const row = scrollFor(a, h, max(b));
+          if (row !== b.scrollTop) b.scrollTo(row);
+        }
       }
       if (++frames >= 6) done();
     };
@@ -98,21 +110,23 @@ function Preview({ args }: { args: PreviewArgs }) {
     renderer.requestRender();
   };
 
-  const show = (next: string) => {
+  const show = (next: string, line: number | undefined) => {
     const b = box();
     if (next === text.current) return;
     const a = anchorOf(heads(), b?.scrollTop ?? 0);
     text.current = next;
     setContent(next);
-    restore(a, next);
+    restore(a, next, line);
   };
   const follow = (line: number) => {
     if (!syncOn.current) return;
     shown.current = text.current;
-    scrollToRow(rowForLine(heads(), line));
+    const h = heads();
+    followed.current = keyAtLine(h, line);
+    scrollToRow(rowForLine(h, line));
   };
 
-  useAppEvent<{ text: string }>("content", (p) => show(String(p.text)));
+  useAppEvent<{ text: string; line?: number }>("content", (p) => show(String(p.text), p.line === undefined ? undefined : Number(p.line)));
   useAppEvent<{ line: number }>("heading", (p) => follow(Number(p.line)));
 
   const problem = (e: Error) => app.setTitle(e.message, { danger: true });
@@ -132,15 +146,16 @@ function Preview({ args }: { args: PreviewArgs }) {
         call("goto_line", { line: lineAtTop(heads(), api.scrollTop()) });
       },
     },
-    { key: "enter", desc: "jump", priority: 4, run: () => {} },
+    { key: "enter", desc: "jump", priority: 2, run: () => {} },
     { key: "s", desc: sync ? "unsync" : "sync", priority: 3, run: () => setSync(!syncOn.current) },
-    { key: "e", desc: "source", priority: 5, run: () => call("focus_source", {}) },
+    { key: "e", desc: "source", priority: 1, run: () => call("focus_source", {}) },
   ];
   if (args.test) {
     const t = args.test;
     keys.push(
       { key: "E", desc: "", hidden: true, run: () => app.bus.fire("content", { text: t.after ?? "" }) },
       { key: "F", desc: "", hidden: true, run: () => app.bus.fire("heading", { line: t.line ?? 1 }) },
+      { key: "D", desc: "", hidden: true, run: () => app.bus.fire("content", { text: t.after ?? "", line: t.edit_line }) },
     );
   }
 
