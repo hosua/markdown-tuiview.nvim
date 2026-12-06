@@ -10,40 +10,24 @@
 //   focus_source {}      e: the cursor goes back to the source window
 //   link { href }        ⏎ on a chosen link: a web link opens in the browser, a file in the source window
 //
-// Standalone (`opentui-nvim app opentui/preview.tsx --args-file=…`) every call rejects and no
-// event comes, so the frame tests pass `args.test`: `E` shows `test.after` as an edit and `F`
-// moves the source cursor to `test.line`, `D` shows `test.after` with the cursor on `test.edit_line`.
-// The keys exist only when `args.test` does.
+// Standalone (`opentui-nvim app opentui/preview.tsx --args-file=…`) every call rejects; the frame tests
+// play the events with the script's `emit` step: { "emit": "heading", "payload": { "line": 12 } }.
+//
+// The page is read and moved through the core's MdView api (`viewRef`: headings(), scrollTo(),
+// scrollToHeading()); `pager.ts` falls back to the renderer tree on a core that has none.
 import { useRenderer } from "@opentui/react";
 import { AppWindow, useApp, useAppEvent } from "opentui-nvim/app";
 import type { PriorityItem } from "opentui-nvim/legend";
-import { type MdKey, MdView } from "opentui-nvim/mdview";
-import { useRef, useState } from "react";
-import { type Anchor, anchorOf, type Head, join, type Key, keyAtLine, lineAtTop, rowForLine, sameKey, scan, scrollFor } from "./model.ts";
+import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Anchor, anchorOf, type Head, indexAtLine, join, type Key, keyAtLine, lineAtTop, sameKey, scan, scrollFor } from "./model.ts";
+import { pagerFor } from "./pager.ts";
 
 export interface PreviewArgs {
   md: string;
   /** Follow the source cursor with the view (`s` toggles). Default true. */
   sync?: boolean;
-  test?: { after?: string; line?: number; edit_line?: number };
 }
-
-// biome-ignore lint/suspicious/noExplicitAny: renderables are found by their shape, see `find`
-type Node = any;
-
-/** The first renderable under `node` (itself included) that `pred` accepts. MdView does not hand its scrollbox out. */
-function find(node: Node, pred: (n: Node) => boolean): Node | undefined {
-  if (!node) return undefined;
-  if (pred(node)) return node;
-  for (const c of node.getChildren?.() ?? []) {
-    const hit = find(c, pred);
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-const isScrollbox = (n: Node) => typeof n.scrollTo === "function" && typeof n.scrollHeight === "number" && !!n.viewport;
-const isMarkdown = (n: Node) => Array.isArray(n.blocks) && typeof n.y === "number";
 
 /** The legend with one ⏎: MdView lists `⏎ follow` once a link is chosen, and our own ⏎ then does that. */
 function oneEnter(items: PriorityItem[]): PriorityItem[] {
@@ -58,62 +42,62 @@ function Preview({ args }: { args: PreviewArgs }) {
   const [legend, setLegend] = useState<PriorityItem[]>([]);
   const text = useRef(content);
   text.current = content;
+  /** The text React has handed to the view: only after this is `next`, the view's rows are the new page's. */
+  const committed = useRef(content);
+  useLayoutEffect(() => {
+    committed.current = content;
+  }, [content]);
   const syncOn = useRef(sync);
   syncOn.current = sync;
   const shown = useRef("");
   /** The heading the view last followed to, so an edit can tell "typed a new heading" from "typed in this one". */
   const followed = useRef<Key | undefined>(undefined);
+  const viewRef = useRef<MdViewApi | null>(null);
+  const pager = useMemo(() => pagerFor(() => viewRef.current, () => renderer.root), [renderer]);
 
-  const box = () => find(renderer.root, isScrollbox);
-  const max = (b: Node) => Math.max(0, b.scrollHeight - b.viewport.height);
   /** The page's headings with the rows they are drawn on (empty while the renderer and the source disagree). */
   const heads = (): Head[] => {
-    const md = find(renderer.root, isMarkdown);
-    if (!md) return [];
-    const rows: number[] = md.blocks.filter((b: Node) => b.kind === "heading" && b.renderable).map((b: Node) => b.renderable.y - md.y);
-    return join(scan(shown.current), rows);
-  };
-  const scrollToRow = (row: number) => {
-    const b = box();
-    if (b) b.scrollTo(Math.max(0, Math.min(row, max(b))));
+    const sources = scan(shown.current);
+    return join(sources, pager.rows(sources.length));
   };
 
   /**
-   * Keep the view on the heading it was on once the new text is drawn. Rows are known only after the
-   * frame that lays the new blocks out, so look after each of the next few frames (not on a timer: a
-   * test renderer has no clock) until the renderer holds the new text and its headings line up.
+   * Run `apply` after the next frames, because rows are known only once a frame has laid the page out
+   * (a post-process hook, not a timer: a test renderer has no clock). `apply` says whether it is done;
+   * a first try runs at once (the view may be drawn already); `all` skips it and keeps applying for every one of the 6 frames, so the page settles where it should.
    */
-  const restore = (a: Anchor, next: string, line: number | undefined) => {
+  const settle = (apply: () => boolean, all = false) => {
+    if (!all && apply()) return;
     let frames = 0;
-    const prev = followed.current;
-    const done = () => queueMicrotask(() => renderer.removePostProcessFn(look));
     const look = () => {
-      if (text.current !== next) return done();
-      const md = find(renderer.root, isMarkdown);
-      const b = box();
-      shown.current = next;
-      const h = md && md.content === next ? heads() : [];
-      if (b && h.length > 0) {
-        const key = line !== undefined && syncOn.current ? keyAtLine(h, line) : undefined;
-        if (key && !sameKey(key, prev)) {
-          // the cursor is under a heading the view has not been at (a new one, typed): go there
-          followed.current = key;
-          b.scrollTo(Math.max(0, Math.min(rowForLine(h, line as number), max(b))));
-        } else {
-          const row = scrollFor(a, h, max(b));
-          if (row !== b.scrollTop) b.scrollTo(row);
-        }
-      }
-      if (++frames >= 6) done();
+      const done = apply();
+      if ((done && !all) || ++frames >= 6) queueMicrotask(() => renderer.removePostProcessFn(look));
     };
     renderer.addPostProcessFn(look);
     renderer.requestRender();
   };
 
+  /** Keep the view on the heading it was on once the new text is drawn, or go to the heading just typed under the cursor. */
+  const restore = (a: Anchor, next: string, line: number | undefined) => {
+    const sources = scan(next);
+    const key = line !== undefined && syncOn.current ? keyAtLine(sources, line) : undefined;
+    const typed = key && !sameKey(key, followed.current) ? indexAtLine(sources, line as number) : -1;
+    if (typed >= 0) followed.current = key;
+    settle(() => {
+      if (text.current !== next) return true;
+      if (committed.current !== next) return false;
+      shown.current = next;
+      const h = heads();
+      if (h.length === 0) return false;
+      if (typed >= 0) pager.scrollToHeading(typed, sources.length);
+      else pager.scrollTo(scrollFor(a, h, Number.MAX_SAFE_INTEGER));
+      return true;
+    }, true);
+  };
+
   const show = (next: string, line: number | undefined) => {
-    const b = box();
     if (next === text.current) return;
-    const a = anchorOf(heads(), b?.scrollTop ?? 0);
+    const a = anchorOf(heads(), pager.top());
     text.current = next;
     setContent(next);
     restore(a, next, line);
@@ -121,9 +105,15 @@ function Preview({ args }: { args: PreviewArgs }) {
   const follow = (line: number) => {
     if (!syncOn.current) return;
     shown.current = text.current;
-    const h = heads();
-    followed.current = keyAtLine(h, line);
-    scrollToRow(rowForLine(h, line));
+    const sources = scan(shown.current);
+    const at = indexAtLine(sources, line);
+    followed.current = keyAtLine(sources, line);
+    settle(() => {
+      if (sources.length > 0 && heads().length === 0) return false;
+      if (at < 0) pager.scrollTo(0);
+      else pager.scrollToHeading(at, sources.length);
+      return true;
+    });
   };
 
   useAppEvent<{ text: string; line?: number }>("content", (p) => show(String(p.text), p.line === undefined ? undefined : Number(p.line)));
@@ -143,22 +133,13 @@ function Preview({ args }: { args: PreviewArgs }) {
         const link = api.link();
         if (link) return call("link", { href: link.href });
         shown.current = text.current;
-        call("goto_line", { line: lineAtTop(heads(), api.scrollTop()) });
+        call("goto_line", { line: lineAtTop(heads(), pager.top()) });
       },
     },
     { key: "enter", desc: "jump", priority: 2, run: () => {} },
     { key: "s", desc: sync ? "unsync" : "sync", priority: 3, run: () => setSync(!syncOn.current) },
     { key: "e", desc: "source", priority: 1, run: () => call("focus_source", {}) },
   ];
-  if (args.test) {
-    const t = args.test;
-    keys.push(
-      { key: "E", desc: "", hidden: true, run: () => app.bus.fire("content", { text: t.after ?? "" }) },
-      { key: "F", desc: "", hidden: true, run: () => app.bus.fire("heading", { line: t.line ?? 1 }) },
-      { key: "D", desc: "", hidden: true, run: () => app.bus.fire("content", { text: t.after ?? "", line: t.edit_line }) },
-    );
-  }
-
   return (
     <AppWindow legend={legend}>
       {(inner) => (
@@ -170,6 +151,7 @@ function Preview({ args }: { args: PreviewArgs }) {
           header={false}
           size={inner}
           keys={keys}
+          viewRef={viewRef}
           onQuit={() => app.close("quit")}
           onLink={(l) => call("link", { href: l.href })}
           onLegend={(items) => setLegend(oneEnter(items))}

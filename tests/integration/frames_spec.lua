@@ -1,10 +1,15 @@
 --- Frames of the preview app (opentui/preview.tsx) on fixed markdown: before and after an edit,
 --- the view following the source cursor, the legend. The binary runs the app standalone: no Neovim,
---- so the edit and the cursor move come from the test seam (`args.test`, keys E and F).
---- Skipped when the binary is not built.
+--- so the edit and the cursor move are the script's `emit` steps: what `h:emit(name, payload)` sends.
+--- Skipped when the binary is not built or the core's script has no emit step.
 local frames = require "frames_lib"
 if not frames.core() then
   io.stdout:write "skip preview frames: opentui-nvim is not built (make build in opentui.nvim)\n"
+  return
+end
+
+if not require("opentui.ui").features.app_script_emit then
+  io.stdout:write "skip preview frames: this opentui.nvim has no emit step in the app script (app_script_emit)\n"
   return
 end
 
@@ -24,12 +29,18 @@ end
 
 local notes, edited = read "notes.md", read "notes_edited.md"
 local TYPED = line_of(edited, "## Before usage")
+local CONFIG = line_of(notes, "## Config")
+
+--- The events Lua sends: the cursor moved to a line, the buffer changed (with the cursor's line, when it rides along).
+local function heading(line)
+  return { emit = "heading", payload = { line = line } }
+end
+local function content(text, line)
+  return { emit = "content", payload = { text = text, line = line } }
+end
+
 local function check(steps, args, size, theme)
-  args = vim.tbl_extend(
-    "force",
-    { md = notes, test = { after = edited, line = line_of(notes, "## Config"), edit_line = TYPED } },
-    args or {}
-  )
+  args = vim.tbl_extend("force", { md = notes }, args or {})
   frames.check_app(ENTRY, args, steps, size or "80x16", theme)
 end
 
@@ -55,7 +66,7 @@ describe("preview frames", function()
   end)
 
   it("the source cursor moves under another heading: the view follows it", function()
-    check { { wait = "idle" }, { key = "F" }, { wait = "idle" }, { frame = "preview-follow" } }
+    check { { wait = "idle" }, heading(CONFIG), { wait = "idle" }, { frame = "preview-follow" } }
     ok(has("preview-follow", "Config"), "the Config heading is on screen")
     ok(not has("preview-follow", "Intro for the notes."), "scrolled past the intro")
   end)
@@ -63,10 +74,10 @@ describe("preview frames", function()
   it("an edit keeps the view on the same heading (rows above it changed)", function()
     check {
       { wait = "idle" },
-      { key = "F" },
+      heading(CONFIG),
       { wait = "idle" },
       { frame = "preview-edit-before" },
-      { key = "E" },
+      content(edited),
       { wait = "idle" },
       { frame = "preview-edit-after" },
     }
@@ -78,7 +89,7 @@ describe("preview frames", function()
   it("typing a new heading under the cursor brings it into view; an edit elsewhere does not move the view", function()
     check {
       { wait = "idle" },
-      { key = "D" },
+      content(edited, TYPED),
       { wait = "idle" },
       { frame = "preview-typed-heading" },
     }
@@ -89,7 +100,7 @@ describe("preview frames", function()
   it("a new heading and paragraphs show up in the page", function()
     check {
       { wait = "idle" },
-      { key = "E" },
+      content(edited),
       { wait = "idle" },
       { frame = "preview-edited-top" },
       { key = "G" },
@@ -99,7 +110,7 @@ describe("preview frames", function()
   end)
 
   it("s turns scroll sync off: the cursor no longer moves the view", function()
-    check { { wait = "idle" }, { key = "s" }, { key = "F" }, { wait = "idle" }, { frame = "preview-nosync" } }
+    check { { wait = "idle" }, { key = "s" }, heading(CONFIG), { wait = "idle" }, { frame = "preview-nosync" } }
     ok(has("preview-nosync", "Intro for the notes."), "still at the top")
   end)
 
@@ -110,6 +121,6 @@ describe("preview frames", function()
     for _, item in ipairs { "j k move", "⏎ jump", "s unsync", "e source", "q/Esc quit" } do
       ok(legend:find(item, 1, true), ("legend lacks %q: %s"):format(item, legend))
     end
-    ok(not legend:find("E ", 1, true) and not legend:find("F ", 1, true), "the test keys are hidden: " .. legend)
+    ok(not legend:find("E ", 1, true) and not legend:find("F ", 1, true), "no hidden key is listed: " .. legend)
   end)
 end)
