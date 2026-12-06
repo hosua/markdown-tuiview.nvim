@@ -96,6 +96,32 @@ local function to_source(s, line)
   return true
 end
 
+--- The window fields for `ui.app`, from the config and what the core can do (`ui.features`). A core
+--- with `app_position` pins the window to the side; one with `app_modal` lets it open without taking
+--- the cursor and maps the focus key. An older core gets the centred window it always had.
+--- @param cfg MarkdownTuiviewConfig
+--- @param features table|nil
+--- @return table
+function M.app_fields(cfg, features)
+  features = features or {}
+  local out = {}
+  if features.app_position and cfg.position ~= "center" then
+    out.position = cfg.position
+    out.size = cfg.width
+  elseif features.app_position then
+    out.position, out.width, out.height = "center", cfg.width, cfg.height
+  else
+    out.width, out.height = cfg.width, cfg.height
+  end
+  if features.app_modal then
+    out.modal = cfg.focus ~= "source"
+    if not out.modal and cfg.focus_key then
+      out.focus_key = cfg.focus_key
+    end
+  end
+  return out
+end
+
 --- The handlers the app may call (the only Lua it can reach).
 --- @param s MarkdownTuiviewMdSession
 local function handlers(s)
@@ -224,19 +250,23 @@ function M.start(src_buf)
   }
   opened = opened + 1
   sessions[src_buf] = s
-  local called, handle = pcall(ui.app, {
+  local spec = {
     id = "markdown-tuiview." .. src_buf,
     title = name ~= "" and name or "[No Name]",
     entry = M.ENTRY,
     args = { md = M.text(src_buf), sync = cfg.sync_scroll },
     handlers = handlers(s),
-    width = cfg.width,
-    height = cfg.height,
-    modal = cfg.focus ~= "source",
     on_close = function()
       cleanup(s)
     end,
-  })
+  }
+  local features = ui.features or {}
+  for k, v in pairs(M.app_fields(cfg, features)) do
+    spec[k] = v
+  end
+  -- an unfocused window ignores its keys, so the app lists only this one
+  spec.args.focus_key = spec.focus_key
+  local called, handle = pcall(ui.app, spec)
   if not called then
     cleanup(s)
     notify("could not start the preview: " .. tostring(handle), vim.log.levels.ERROR)
@@ -307,7 +337,8 @@ function M.start(src_buf)
   })
   -- the first view starts at the cursor's heading (waits for the app's first frame)
   send_cursor(s, true)
-  if cfg.focus == "source" then
+  if cfg.focus == "source" and not features.app_modal then
+    -- a core that cannot open without the cursor: take it back right away
     vim.schedule(function()
       if sessions[src_buf] == s then
         to_source(s)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { anchorOf, findHeading, headingAt, join, keyAtLine, lineAtTop, rowForLine, sameKey, scan, scrollFor } from "./model.ts";
+import { anchorOf, keyLabel, legendFor, findHeading, headingAt, join, indexAtLine, keyAtLine, lineAtTop, sameKey, scan, scrollFor } from "./model.ts";
 
 describe("scan", () => {
   test("ATX headings with their lines; closing #s and extra spaces are dropped", () => {
@@ -74,13 +74,14 @@ describe("a patch keeps the scroll on the same heading", () => {
 });
 
 describe("sync", () => {
-  test("a source cursor on a line shows the heading it is under; above the first, the top", () => {
-    expect(rowForLine(page, 1)).toBe(0);
-    expect(rowForLine(page, 8)).toBe(10);
-    expect(rowForLine(page, 9)).toBe(20);
-    expect(rowForLine(page, 99)).toBe(30);
-    expect(rowForLine([], 5)).toBe(0);
-    expect(rowForLine(join([{ title: "A", line: 3 }], [4]), 1)).toBe(0);
+  test("a source cursor on a line is under a heading: its position in the page's list, -1 above the first", () => {
+    expect(indexAtLine(page, 1)).toBe(0);
+    expect(indexAtLine(page, 8)).toBe(1);
+    expect(indexAtLine(page, 9)).toBe(2);
+    expect(indexAtLine(page, 99)).toBe(3);
+    expect(indexAtLine([], 5)).toBe(-1);
+    expect(indexAtLine(src, 12)).toBe(2);
+    expect(indexAtLine([{ title: "A", line: 3 }], 1)).toBe(-1);
   });
 
   test("⏎ goes to the heading the view's top is under; above the first heading, to line 1", () => {
@@ -99,6 +100,10 @@ describe("which heading the cursor is under", () => {
     expect(keyAtLine([], 4)).toBeUndefined();
   });
 
+  test("the source's headings alone are enough (no rows needed)", () => {
+    expect(keyAtLine(src, 14)).toEqual({ title: "B", nth: 1 });
+  });
+
   test("typing a heading changes the key (the view should follow), typing in its body does not", () => {
     const before = keyAtLine(page, 10);
     expect(sameKey(before, keyAtLine(page, 11))).toBe(true);
@@ -106,5 +111,29 @@ describe("which heading the cursor is under", () => {
     expect(sameKey(before, keyAtLine(typed, 17))).toBe(false);
     expect(sameKey(undefined, undefined)).toBe(true);
     expect(sameKey(undefined, before)).toBe(false);
+  });
+});
+
+describe("the legend of a window that may not have the keyboard", () => {
+  const items = [
+    { key: "j k", desc: "move" },
+    { key: "enter", desc: "jump", priority: 2 },
+    { key: "q/Esc", desc: "quit", priority: 0 },
+  ];
+
+  test("with the keyboard the view's own legend is shown as it is", () => {
+    expect(legendFor(true, items, "<C-w>m")).toEqual(items);
+  });
+
+  test("without it no key that does nothing is listed: only the one that brings the keyboard here", () => {
+    expect(legendFor(false, items, "<C-w>m")).toEqual([{ key: "C-w m", desc: "focus", priority: 0 }]);
+    expect(legendFor(false, items, undefined)).toEqual([]);
+  });
+
+  test("a key is written the way the legend draws keys: no angle brackets", () => {
+    expect(keyLabel("<C-w>m")).toBe("C-w m");
+    expect(keyLabel("<C-w>w")).toBe("C-w w");
+    expect(keyLabel("gp")).toBe("gp");
+    expect(keyLabel("<leader>m")).toBe("leader m");
   });
 });

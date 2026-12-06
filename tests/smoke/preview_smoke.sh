@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The preview in a real nvim in tmux (this plugin + opentui.nvim + popup.nvim, no user config):
-# open a markdown file, :MarkdownTuiviewToggle, the page is drawn with the key legend in the
-# border; `e` returns to the source, a heading typed there appears in the preview; q closes it.
+# open a markdown file, :MarkdownTuiviewToggle: the page is drawn in a side window that leaves the
+# cursor in the source, so its legend lists only the focus key; :MarkdownTuiview focus moves in (the
+# legend lists its keys), `e` returns to the source, a heading typed there appears in the preview; q closes it.
 # With backend = "mdview" and no binary it says why. Skipped when the binary is not built.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -23,6 +24,10 @@ smoke_start 130 36 env "${env_common[@]}" nvim "$tmp/a.md"
 smoke_keys ':MarkdownTuiviewToggle' Enter
 sleep 3
 smoke_expect '│ Title Alpha'
+smoke_expect 'C-w m focus'
+smoke_reject 'e source'
+smoke_keys ':MarkdownTuiview focus' Enter
+sleep 1
 smoke_expect 'e source'
 smoke_expect '⏎ jump'
 smoke_reject 'E[0-9]+:'
