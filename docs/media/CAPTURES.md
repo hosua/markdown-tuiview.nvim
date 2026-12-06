@@ -8,3 +8,6 @@
 - `docs/media/takeover-closed.png`: after `q` in the taken-over window the rendered buffer is gone and the window shows an empty buffer; keys: `q`; README section: Take-over.
 - Known visual quirk in every popup/take-over capture: glow's terminal buffer prints `[Process exited 0]` under the rendered text.
 - Not captured: the VimResized re-layout (it fails, see the verify report).
+- `docs/media/mdview.png`: the opentui.nvim preview (default backend): source `notes.md` with line numbers, a centred float titled `notes.md` over it showing the rendered headings and paragraphs (`Notes`, `Install`, `Usage`), scrollbar, `0%` position, legend `j k move  gg G first, last  ⏎ jump  e source  q/Esc quit` (`s sync` is trimmed at this width); keys: `<leader>gm`; tape `docs/tapes/mdview.tape`; README section: Usage.
+- `docs/media/mdview-updated.png`: after `e` (cursor back to the source), `Go`, `## Typed heading`, `Esc`: the preview scrolled to the end and shows the new `Typed heading` heading without saving (buffer is `[+]`); keys: `e`, `Go`, `## Typed heading`, `Esc`; README section: Usage (live update).
+- The earlier glow captures above show `backend = "glow"` (the fallback); README section: Glow fallback.
