@@ -1,0 +1,16 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Notes                                                                       █│
+│                                                                             █│
+│ Intro for the notes.                                                        ▀│
+│                                                                              │
+│ Install                                                                      │
+│                                                                              │
+│ Install paragraph 1: some words to fill the line and push the next heading   │
+│ down the page.                                                               │
+│                                                                              │
+│ Install paragraph 2: some words to fill the line and push the next heading   │
+│ down the page.                                                               │
+│                                                                              │
+│ Install paragraph 3: some words to fill the line and push the next heading   │
+│ All                                                                          │
+╰───── j k move  gg G first, last  ⏎ jump  s unsync  e source  q/Esc quit ─────╯

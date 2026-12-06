@@ -20,4 +20,11 @@ describe("config", function()
     config.resolve { debounce_ms = 1 }
     eq(before, config.defaults)
   end)
+
+  it("has the documented defaults for the opentui.nvim view", function()
+    local cfg = config.resolve()
+    eq("auto", cfg.backend)
+    eq("preview", cfg.focus)
+    eq(150, cfg.debounce_ms)
+  end)
 end)

@@ -1,0 +1,16 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Before usage                                                                 │
+│                                                                              │
+│ A heading typed in.                                                          │
+│                                                                              │
+│ Usage                                                                       █│
+│                                                                             █│
+│ Usage paragraph 1: some words to fill the line and push the next heading    ▀│
+│ down the page.                                                               │
+│                                                                              │
+│ Usage paragraph 2: some words to fill the line and push the next heading     │
+│ down the page.                                                               │
+│                                                                              │
+│ Usage paragraph 3: some words to fill the line and push the next heading     │
+│ 36%                                                                          │
+╰───── j k move  gg G first, last  ⏎ jump  s unsync  e source  q/Esc quit ─────╯
