@@ -9,10 +9,12 @@ Show
 Type " gm"
 Sleep 3s
 Screenshot docs/media/mdview.png
-Type "e"
-Sleep 1s
 Type "Go## Typed heading"
 Escape
 Sleep 2s
 Screenshot docs/media/mdview-updated.png
+Ctrl+w
+Type "m"
+Sleep 1s
+Screenshot docs/media/mdview-focused.png
 Sleep 1s
