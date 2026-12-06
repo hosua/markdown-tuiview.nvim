@@ -9,20 +9,48 @@ function M.check()
   else
     h.error "Neovim >= 0.11 is required"
   end
-  if vim.fn.executable "glow" == 1 then
-    local v = vim.trim(vim.fn.system { "glow", "--version" })
-    h.ok("glow found: " .. v)
-  else
-    h.error("glow not found in $PATH", { "Install glow v3: https://github.com/charmbracelet/glow" })
-  end
-  if pcall(require, "popup.float") then
-    h.ok "popup.nvim found (preview window)"
-  else
-    h.error("popup.nvim not found (required for the preview popup)", { "Add hosua/popup.nvim as a dependency" })
-  end
   -- Which copy is loaded matters when a dev checkout and a lazy clone coexist.
   local src = debug.getinfo(require("markdown-tuiview").setup, "S").source:gsub("^@", "")
   h.info("loaded from " .. vim.fn.fnamemodify(src, ":~"))
+
+  local backend = require "markdown-tuiview.backend"
+  local have = backend.detect()
+  local cfg = require("markdown-tuiview.config").get()
+  local which, why = backend.pick(cfg, have)
+
+  h.start "markdown-tuiview: backend"
+  if which then
+    h.ok(
+      ("using %s (backend = %q)"):format(which == "mdview" and "the opentui.nvim markdown view" or "glow", cfg.backend)
+    )
+  else
+    h.error(why, { "install opentui.nvim and run :OpenTUI build, or install glow" })
+  end
+
+  h.start "markdown-tuiview: opentui.nvim markdown view"
+  if have.mdview then
+    h.ok "opentui.nvim with ui.app on MdView, and its binary"
+  else
+    local report = which == "glow" and h.warn or h.error
+    report(
+      have.mdview_why,
+      { "add { 'hosua/opentui.nvim', dev = true } to the lazy `dependencies`", "run :OpenTUI build" }
+    )
+  end
+
+  h.start "markdown-tuiview: glow (fallback)"
+  if have.glow then
+    h.ok("glow found: " .. vim.trim(vim.fn.system { "glow", "--version" }))
+  else
+    -- glow is optional while the opentui.nvim view works
+    local report = which == "mdview" and h.info or h.error
+    report(have.glow_why .. (which == "mdview" and " (optional: only the fallback)" or ""))
+  end
+  if pcall(require, "popup.float") then
+    h.ok "popup.nvim found (the glow popup and the opentui.nvim float)"
+  else
+    h.error("popup.nvim not found", { "Add hosua/popup.nvim as a dependency" })
+  end
 end
 
 return M

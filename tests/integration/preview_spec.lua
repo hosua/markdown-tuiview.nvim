@@ -26,7 +26,7 @@ end
 describe("preview popup", function()
   it("opens a float, keeps focus, re-renders on write", function()
     vim.cmd "silent! %bwipeout!"
-    config.resolve { debounce_ms = 10 }
+    config.resolve { backend = "glow", debounce_ms = 10 }
     local src_buf, src_win = open_md "a.md"
     ok(preview.start(src_buf), "start")
     eq(src_win, vim.api.nvim_get_current_win(), "focus stays in source")
@@ -62,7 +62,7 @@ describe("preview popup", function()
 
   it("re-lays out the popup on VimResized and hides the exit line", function()
     vim.cmd "silent! %bwipeout!"
-    config.resolve { debounce_ms = 10 }
+    config.resolve { backend = "glow", debounce_ms = 10 }
     local src_buf = open_md "a.md"
     ok(preview.start(src_buf))
     local s = preview.get(src_buf)
@@ -85,7 +85,7 @@ describe("preview popup", function()
 
   it("takes over the rendered buffer when the source is wiped", function()
     vim.cmd "silent! %bwipeout!"
-    config.resolve { debounce_ms = 10 }
+    config.resolve { backend = "glow", debounce_ms = 10 }
     local src_buf = open_md "a.md"
     ok(preview.start(src_buf))
     local s = preview.get(src_buf)
@@ -115,7 +115,7 @@ describe("preview popup", function()
 
   it("keeps the popup when the source is only switched away", function()
     vim.cmd "silent! %bwipeout!"
-    config.resolve { debounce_ms = 10 }
+    config.resolve { backend = "glow", debounce_ms = 10 }
     local src_buf = open_md "a.md"
     ok(preview.start(src_buf))
     local s = preview.get(src_buf)
@@ -132,7 +132,7 @@ describe("preview popup", function()
 
   it("takeover = false closes the preview on wipe", function()
     vim.cmd "silent! %bwipeout!"
-    config.resolve { debounce_ms = 10, takeover = false }
+    config.resolve { backend = "glow", debounce_ms = 10, takeover = false }
     local src_buf = open_md "a.md"
     ok(preview.start(src_buf))
     local s = preview.get(src_buf)
@@ -144,7 +144,7 @@ describe("preview popup", function()
     end)
     eq(nil, preview.get(src_buf))
     ok(not vim.api.nvim_win_is_valid(win), "popup closed")
-    config.resolve { debounce_ms = 10 }
+    config.resolve { backend = "glow", debounce_ms = 10 }
   end)
 
   it("refuses a non-markdown buffer", function()
