@@ -129,3 +129,24 @@ export function keyAtLine(heads: readonly Scanned[], line: number): Key | undefi
 export function sameKey(a: Key | undefined, b: Key | undefined): boolean {
   return a === b || (!!a && !!b && a.title === b.title && a.nth === b.nth);
 }
+
+/** One key of a legend. */
+export interface LegendItem {
+  key: string;
+  desc: string;
+  priority?: number;
+}
+
+/** A key as the legend draws it: `<C-w>m` is `C-w m` (the legend has no angle brackets). */
+export function keyLabel(key: string): string {
+  return key.replace(/<([^>]+)>/g, "$1 ").trim();
+}
+
+/**
+ * The legend to show. A window that does not have the keyboard ignores every key, so it lists none of
+ * them (rule 07: a key that does nothing is not listed) and says only how to bring the keyboard here.
+ */
+export function legendFor(focused: boolean, items: LegendItem[], focusKey: string | undefined): LegendItem[] {
+  if (focused) return items;
+  return focusKey ? [{ key: keyLabel(focusKey), desc: "focus", priority: 0 }] : [];
+}

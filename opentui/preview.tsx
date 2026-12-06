@@ -20,13 +20,15 @@ import { AppWindow, useApp, useAppEvent } from "opentui-nvim/app";
 import type { PriorityItem } from "opentui-nvim/legend";
 import { type MdKey, MdView, type MdViewApi } from "opentui-nvim/mdview";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Anchor, anchorOf, type Head, indexAtLine, join, type Key, keyAtLine, lineAtTop, sameKey, scan, scrollFor } from "./model.ts";
+import { type Anchor, anchorOf, type Head, indexAtLine, join, type Key, keyAtLine, legendFor, lineAtTop, sameKey, scan, scrollFor } from "./model.ts";
 import { pagerFor } from "./pager.ts";
 
 export interface PreviewArgs {
   md: string;
   /** Follow the source cursor with the view (`s` toggles). Default true. */
   sync?: boolean;
+  /** The key in the source that moves the keyboard here; the app lists it while it has no keyboard. */
+  focus_key?: string;
 }
 
 /** The legend with one ⏎: MdView lists `⏎ follow` once a link is chosen, and our own ⏎ then does that. */
@@ -141,7 +143,7 @@ function Preview({ args }: { args: PreviewArgs }) {
     { key: "e", desc: "source", priority: 1, run: () => call("focus_source", {}) },
   ];
   return (
-    <AppWindow legend={legend}>
+    <AppWindow legend={legendFor(app.focused, legend, args.focus_key)}>
       {(inner) => (
         <MdView
           content={content}
@@ -152,6 +154,7 @@ function Preview({ args }: { args: PreviewArgs }) {
           size={inner}
           keys={keys}
           viewRef={viewRef}
+          active={app.focused}
           onQuit={() => app.close("quit")}
           onLink={(l) => call("link", { href: l.href })}
           onLegend={(items) => setLegend(oneEnter(items))}

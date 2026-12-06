@@ -264,6 +264,8 @@ function M.start(src_buf)
   for k, v in pairs(M.app_fields(cfg, features)) do
     spec[k] = v
   end
+  -- an unfocused window ignores its keys, so the app lists only this one
+  spec.args.focus_key = spec.focus_key
   local called, handle = pcall(ui.app, spec)
   if not called then
     cleanup(s)
