@@ -1,6 +1,10 @@
---- The one module that touches windows, terminals and autocmds.
---- One preview per source buffer, kept in `sessions[src_buf]`.
+--- The glow preview (the fallback backend) and the entry points of both. The glow half is the one
+--- module that touches its windows, terminals and autocmds; the opentui.nvim markdown view lives in
+--- mdview.lua and `start` hands over to it when `backend` picks it.
+--- One glow preview per source buffer, kept in `sessions[src_buf]`.
+local backend = require "markdown-tuiview.backend"
 local config = require "markdown-tuiview.config"
+local mdview = require "markdown-tuiview.mdview"
 local render = require "markdown-tuiview.render"
 
 local M = {}
@@ -90,7 +94,7 @@ function M.resolve(buf)
     return buf
   end
   local s = session_here()
-  return s and s.src_buf or vim.api.nvim_get_current_buf()
+  return s and s.src_buf or mdview.here() or vim.api.nvim_get_current_buf()
 end
 
 --- @param s MarkdownTuiviewSession
@@ -218,6 +222,9 @@ end
 
 --- @param src_buf integer
 function M.stop(src_buf)
+  if mdview.stop(src_buf) then
+    return true
+  end
   local s = sessions[src_buf]
   if not s then
     return false
@@ -302,17 +309,36 @@ local function takeover(s)
 end
 
 function M.stop_all()
+  mdview.stop_all()
   for b in pairs(vim.deepcopy(sessions)) do
     M.stop(b)
   end
+end
+
+--- The backend `start` would use now, or nil and why none can run.
+--- @return "mdview"|"glow"|nil, string|nil
+function M.backend()
+  return backend.pick(config.get(), backend.detect())
 end
 
 --- @param src_buf integer|nil defaults to the current buffer
 --- @return boolean started
 function M.start(src_buf)
   src_buf = (src_buf and src_buf ~= 0) and src_buf or vim.api.nvim_get_current_buf()
-  if sessions[src_buf] then
+  if sessions[src_buf] or mdview.get(src_buf) then
     return true
+  end
+  local which, why = M.backend()
+  if not which then
+    M.error(why)
+    return false
+  end
+  if which == "mdview" then
+    if not render.is_markdown(vim.bo[src_buf].filetype) then
+      M.error("current buffer is not markdown (filetype=" .. vim.bo[src_buf].filetype .. ")")
+      return false
+    end
+    return mdview.start(src_buf)
   end
   local problem = M.preflight(src_buf)
   if problem then
@@ -441,7 +467,7 @@ end
 --- @param src_buf integer|nil
 function M.toggle(src_buf)
   src_buf = M.resolve(src_buf)
-  if sessions[src_buf] then
+  if sessions[src_buf] or mdview.get(src_buf) then
     M.stop(src_buf)
   else
     M.start(src_buf)
@@ -452,7 +478,11 @@ end
 --- @param src_buf integer|nil
 --- @return boolean
 function M.focus(src_buf)
-  local s = sessions[M.resolve(src_buf)]
+  src_buf = M.resolve(src_buf)
+  if mdview.get(src_buf) then
+    return mdview.focus(src_buf)
+  end
+  local s = sessions[src_buf]
   if not s or not valid_win(s.win) then
     M.error "no preview is open for this buffer"
     return false
@@ -463,13 +493,13 @@ end
 
 --- @return integer
 function M.count()
-  return vim.tbl_count(sessions)
+  return vim.tbl_count(sessions) + mdview.count()
 end
 
 --- @param src_buf integer
 --- @return MarkdownTuiviewSession|nil
 function M.get(src_buf)
-  return sessions[src_buf]
+  return sessions[src_buf] or mdview.get(src_buf)
 end
 
 return M

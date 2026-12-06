@@ -5,7 +5,13 @@ local M = {}
 
 --- @class MarkdownTuiviewConfig
 M.defaults = {
-  -- glow style name or path to a style JSON ("auto" follows the terminal).
+  -- Which preview to use. "auto": the opentui.nvim markdown view when it and its binary are
+  -- there, else glow. "mdview" or "glow" insist on one (and say so when it is missing).
+  backend = "auto", -- "auto" | "mdview" | "glow"
+  -- Where the keyboard is after the preview opens (mdview only): in the preview ("preview", `e`
+  -- goes back to the source) or in the source ("source": the preview stays open while you edit).
+  focus = "preview", -- "preview" | "source"
+  -- glow style name or path to a style JSON ("auto" follows the terminal). glow only.
   style = "auto",
   -- Popup width, border included: a fraction of the editor (0 < w <= 1) or a column count (> 1).
   width = 0.5,
@@ -13,12 +19,12 @@ M.defaults = {
   height = 0.9,
   -- Where the popup sits.
   position = "right", -- "right" | "left" | "center"
-  -- Quiet time after the last TextChanged before the preview re-renders.
-  debounce_ms = 300,
+  -- Quiet time after the last TextChanged before the preview updates.
+  debounce_ms = 150,
   -- When the source buffer is deleted or its last window closes, keep the
-  -- rendered preview as a normal `glow://<name>` buffer instead of closing it.
+  -- rendered preview as a normal `glow://<name>` buffer instead of closing it. glow only.
   takeover = true,
-  -- Move the preview to the cursor's relative position in the source.
+  -- Move the preview to the cursor's place in the source: its heading (mdview), or the relative position (glow).
   sync_scroll = true,
 }
 
