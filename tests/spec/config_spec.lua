@@ -28,3 +28,15 @@ describe("config", function()
     eq(150, cfg.debounce_ms)
   end)
 end)
+
+describe("README", function()
+  it("lists every option with its default in the config block", function()
+    local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+    local readme = table.concat(vim.fn.readfile(root .. "/README.md"), "\n")
+    local block = readme:match 'require%("markdown%-tuiview"%)%.setup {(.-)\n}' or ""
+    for key, value in pairs(config.defaults) do
+      local shown = type(value) == "string" and ('"%s"'):format(value) or tostring(value)
+      ok(block:find(key .. " *= *" .. vim.pesc(shown)), ("README config block lacks %s = %s"):format(key, shown))
+    end
+  end)
+end)

@@ -29,6 +29,8 @@ end
 
 local notes, edited = read "notes.md", read "notes_edited.md"
 local TYPED = line_of(edited, "## Before usage")
+-- A frame after an emit shows the status line's `%` as it was: MdView re-reads it on a key or a 200 ms
+-- timer and the test renderer has no clock (DECISIONS.md).
 local CONFIG = line_of(notes, "## Config")
 
 --- The events Lua sends: the cursor moved to a line, the buffer changed (with the cursor's line, when it rides along).

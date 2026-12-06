@@ -13,7 +13,10 @@ describe("mdview.app_fields: the window the config asks for", function()
 
   it("a centred window takes width and height, not size", function()
     local cfg = config.resolve { position = "center", width = 0.5, height = 0.9, focus = "source" }
-    eq({ position = "center", width = 0.5, height = 0.9, modal = false, focus_key = "<C-w>m" }, mdview.app_fields(cfg, NEW))
+    eq(
+      { position = "center", width = 0.5, height = 0.9, modal = false, focus_key = "<C-w>m" },
+      mdview.app_fields(cfg, NEW)
+    )
   end)
 
   it('focus = "preview" keeps the window modal and has no focus key (a modal window has the keyboard)', function()
