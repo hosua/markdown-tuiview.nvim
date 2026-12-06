@@ -96,6 +96,7 @@ describe("mdview (fake host)", function()
       end, emits(rec))
       eq(1, #sent)
       eq("# Title 5\n\ntext\n\n## Two\n\nmore", sent[1].payload.text)
+      eq(1, sent[1].payload.line, "the source cursor's line rides along")
     end)
   end)
 

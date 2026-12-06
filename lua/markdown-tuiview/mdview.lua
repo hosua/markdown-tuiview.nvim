@@ -149,7 +149,9 @@ local function send_content(s)
   if not s.handle:is_open() or not vim.api.nvim_buf_is_valid(s.src_buf) then
     return
   end
-  s.handle:emit("content", { text = M.text(s.src_buf) })
+  local win = source_win(s)
+  local line = win and vim.api.nvim_win_get_cursor(win)[1] or nil
+  s.handle:emit("content", { text = M.text(s.src_buf), line = config.get().sync_scroll and line or nil })
 end
 
 --- @param s MarkdownTuiviewMdSession

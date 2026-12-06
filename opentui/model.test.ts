@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { anchorOf, findHeading, headingAt, join, lineAtTop, rowForLine, scan, scrollFor } from "./model.ts";
+import { anchorOf, findHeading, headingAt, join, keyAtLine, lineAtTop, rowForLine, sameKey, scan, scrollFor } from "./model.ts";
 
 describe("scan", () => {
   test("ATX headings with their lines; closing #s and extra spaces are dropped", () => {
@@ -88,5 +88,23 @@ describe("sync", () => {
     expect(lineAtTop(page, 0)).toBe(1);
     expect(lineAtTop(join([{ title: "A", line: 3 }], [4]), 1)).toBe(1);
     expect(headingAt(page, 30)).toBe(3);
+  });
+});
+
+describe("which heading the cursor is under", () => {
+  test("a key names the heading and which of its title it is", () => {
+    expect(keyAtLine(page, 5)).toEqual({ title: "B", nth: 0 });
+    expect(keyAtLine(page, 14)).toEqual({ title: "B", nth: 1 });
+    expect(keyAtLine(page, 0)).toBeUndefined();
+    expect(keyAtLine([], 4)).toBeUndefined();
+  });
+
+  test("typing a heading changes the key (the view should follow), typing in its body does not", () => {
+    const before = keyAtLine(page, 10);
+    expect(sameKey(before, keyAtLine(page, 11))).toBe(true);
+    const typed = join([...src, { title: "New", line: 17 }], [0, 10, 20, 30, 40]);
+    expect(sameKey(before, keyAtLine(typed, 17))).toBe(false);
+    expect(sameKey(undefined, undefined)).toBe(true);
+    expect(sameKey(undefined, before)).toBe(false);
   });
 });

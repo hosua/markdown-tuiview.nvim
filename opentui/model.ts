@@ -111,3 +111,22 @@ export function rowForLine(heads: readonly Head[], line: number): number {
 export function lineAtTop(heads: readonly Head[], top: number): number {
   return heads[headingAt(heads, top)]?.line ?? 1;
 }
+
+/** A heading named so that it survives edits: its text, and which of the headings with that text it is. */
+export interface Key {
+  title: string;
+  nth: number;
+}
+
+/** The heading a source cursor on `line` is under, as a Key; undefined above the first heading. */
+export function keyAtLine(heads: readonly Head[], line: number): Key | undefined {
+  let at = -1;
+  for (let i = 0; i < heads.length; i++) if ((heads[i]?.line ?? Infinity) <= line) at = i;
+  const h = heads[at];
+  if (!h) return undefined;
+  return { title: h.title, nth: heads.slice(0, at).filter((x) => x.title === h.title).length };
+}
+
+export function sameKey(a: Key | undefined, b: Key | undefined): boolean {
+  return a === b || (!!a && !!b && a.title === b.title && a.nth === b.nth);
+}
