@@ -1,0 +1,12 @@
+╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Notes                                                                                                                                                                                                    █│
+│                                                                                                                                                                                                          ▀│
+│ Intro for the notes.                                                                                                                                                                                      │
+│                                                                                                                                                                                                           │
+│ Install                                                                                                                                                                                                   │
+│                                                                                                                                                                                                           │
+│ Install paragraph 1: some words to fill the line and push the next heading down the page.                                                                                                                 │
+│                                                                                                                                                                                                           │
+│ Install paragraph 2: some words to fill the line and push the next heading down the page.                                                                                                                 │
+│ All                                                                                                                                                                                                       │
+╰──────────────────────────────────────── j k move  gg G first, last  ^d ^u half page  ^f ^b page  1-9 count  / n N search  ⏎ jump  s unsync  e source  q/Esc quit ─────────────────────────────────────────╯

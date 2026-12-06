@@ -14,6 +14,25 @@ local popup = vim.env.POPUP_NVIM or vim.fn.expand "~/dev/hosua/nvim/submodules/p
 if vim.uv.fs_stat(popup) then
   vim.opt.runtimepath:append(popup)
 end
+-- plenary.nvim (opentui.nvim's dependency): PLENARY_DIR, a sibling checkout or the lazy.nvim install.
+for _, dir in ipairs {
+  vim.env.PLENARY_DIR or "",
+  root .. "/../plenary.nvim",
+  vim.fn.expand "~/dev/hosua/nvim/submodules/plenary.nvim",
+  vim.fn.expand "~/.local/share/nvim/lazy/plenary.nvim",
+} do
+  if vim.uv.fs_stat(dir .. "/lua/plenary/path.lua") then
+    vim.opt.runtimepath:append(dir)
+    break
+  end
+end
+-- opentui.nvim (the preview app's core) is optional: its specs skip without it. OPENTUI_DIR overrides
+-- the dev checkout; MTV_NO_CORE=1 hides it, to run the suite as a box without opentui.nvim sees it.
+local opentui = vim.env.OPENTUI_DIR or vim.fn.expand "~/dev/hosua/nvim/submodules/opentui.nvim"
+if vim.env.MTV_NO_CORE ~= "1" and vim.uv.fs_stat(opentui .. "/lua/opentui/ui.lua") then
+  vim.opt.runtimepath:append(opentui)
+  package.path = opentui .. "/tests/?.lua;" .. package.path
+end
 package.path = root .. "/tests/?.lua;" .. package.path
 
 local src = debug.getinfo(require("markdown-tuiview").setup, "S").source:gsub("^@", "")

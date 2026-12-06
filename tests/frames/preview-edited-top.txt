@@ -1,0 +1,16 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Notes                                                                       █│
+│                                                                             █│
+│ Intro for the notes.                                                        ▀│
+│                                                                              │
+│ A new paragraph added above everything.                                      │
+│                                                                              │
+│ And a second one so the page grows by several rows.                          │
+│                                                                              │
+│ Install                                                                      │
+│                                                                              │
+│ Install paragraph 1: some words to fill the line and push the next heading   │
+│ down the page.                                                               │
+│                                                                              │
+│ 0%                                                                           │
+╰───── j k move  gg G first, last  ⏎ jump  s unsync  e source  q/Esc quit ─────╯
