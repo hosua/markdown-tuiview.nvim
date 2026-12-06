@@ -100,11 +100,11 @@ export function scrollFor(a: Anchor, heads: readonly Head[], max: number): numbe
   return h ? Math.max(0, Math.min(h.offset + a.below, max)) : keep;
 }
 
-/** The row to show for a source cursor on `line`: the start of the heading it is under, or the top above the first. */
-export function rowForLine(heads: readonly Head[], line: number): number {
-  let row = 0;
-  for (const h of heads) if (h.line <= line) row = h.offset;
-  return row;
+/** The position of the heading a source cursor on `line` is under, in the page's heading list; -1 above the first. */
+export function indexAtLine(heads: readonly Scanned[], line: number): number {
+  let at = -1;
+  for (let i = 0; i < heads.length; i++) if ((heads[i]?.line ?? Infinity) <= line) at = i;
+  return at;
 }
 
 /** The source line a ⏎ in the preview goes to: the heading the view's top row is under, else the first line. */
@@ -119,9 +119,8 @@ export interface Key {
 }
 
 /** The heading a source cursor on `line` is under, as a Key; undefined above the first heading. */
-export function keyAtLine(heads: readonly Head[], line: number): Key | undefined {
-  let at = -1;
-  for (let i = 0; i < heads.length; i++) if ((heads[i]?.line ?? Infinity) <= line) at = i;
+export function keyAtLine(heads: readonly Scanned[], line: number): Key | undefined {
+  const at = indexAtLine(heads, line);
   const h = heads[at];
   if (!h) return undefined;
   return { title: h.title, nth: heads.slice(0, at).filter((x) => x.title === h.title).length };
