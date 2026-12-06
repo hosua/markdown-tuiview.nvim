@@ -76,6 +76,43 @@ describe("mdview (fake host)", function()
     end)
   end)
 
+  it("opens as a side window that leaves the cursor in the source, with the focus key (a core with placement)", function()
+    local features = require("opentui.ui").features
+    if not (features.app_position and features.app_modal) then
+      io.stdout:write "skip side window: this opentui.nvim has no app_position / app_modal\n"
+      return
+    end
+    with_rig(function(rec)
+      local buf, win = open_md()
+      ok(preview.start(buf), "start")
+      ready(rec)
+      local norm = preview.get(buf).handle.norm
+      eq("right", norm.position)
+      eq(0.5, norm.size)
+      eq(false, norm.modal)
+      eq("<C-w>m", norm.focus_key)
+      eq(nil, norm.width, "an edge window is sized by `size`")
+      eq(win, vim.api.nvim_get_current_win(), "the cursor stayed in the source")
+    end, { position = "right", width = 0.5, focus = "source" })
+    with_rig(function(rec)
+      local buf = open_md()
+      ok(preview.start(buf), "start")
+      ready(rec)
+      local norm = preview.get(buf).handle.norm
+      eq("left", norm.position)
+      eq(60, norm.size)
+      eq(nil, norm.focus_key, "focus_key = false maps nothing")
+    end, { position = "left", width = 60, focus_key = false })
+    with_rig(function(rec)
+      local buf = open_md()
+      ok(preview.start(buf), "start")
+      ready(rec)
+      local norm = preview.get(buf).handle.norm
+      eq(true, norm.modal, 'focus = "preview" takes the cursor')
+      eq(nil, norm.focus_key)
+    end, { focus = "preview" })
+  end)
+
   it("a burst of edits sends one content event with the final text", function()
     with_rig(function(rec)
       local buf = open_md()
@@ -222,7 +259,7 @@ describe("mdview (fake host)", function()
       eq(false, preview.focus(buf))
       preview.error = orig
       ok(seen == nil or seen:find "no preview")
-    end)
+    end, { focus = "preview" })
   end)
 
   it('focus = "source" leaves the cursor in the source window', function()
