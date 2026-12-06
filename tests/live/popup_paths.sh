@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
 # Live check: popup paths the basic preview.sh skips (resize, focus, :q take-over, :e other).
-# CONFIG_DIR overrides which config tree is used.
+# NVIM_CONFIG_REPO is the config checkout.
 set -u
-LIVE_ISOLATE=""
-source ~/dev/hosua/nvim/.claude/skills/nvim-create-and-integrate-plugin/scripts/live_lib.sh
-CONFIG_DIR=${CONFIG_DIR:-$HOME/.config/nvim}
-XDG_CONFIG_HOME=$(mktemp -d); ln -s "$CONFIG_DIR" "$XDG_CONFIG_HOME/nvim"; export XDG_CONFIG_HOME
+core=$(realpath "${OPENTUI_DIR:-$HOME/dev/hosua/nvim/submodules/opentui.nvim}")
+subs=${LIVE_SUBMODULES:-$HOME/dev/hosua/nvim/submodules}
+cfg_repo=${NVIM_CONFIG_REPO:-$HOME/.config/nvim}
+root=$(cd "$(dirname "$0")/../.." && pwd)
+command -v glow >/dev/null || { echo "skipping: glow is not installed"; exit 0; }
+# shellcheck disable=SC2034
+LIVE_ISOLATE="base46"
+source "$cfg_repo/scripts/live_lib.sh"
 rc=0; chk() { "$@" || rc=1; }
+live_setup
+rm -f "$LIVE_TMP/data/nvim/base46"; cp -r "$LIVE_REAL_DATA/base46" "$LIVE_TMP/data/nvim/base46"
+export LIVE_SUBMODULE_OVERRIDES="markdown-tuiview.nvim=$root opentui.nvim=$core popup.nvim=${POPUP_DIR:-$subs/popup.nvim}"
+live_config_from_repo
+# the branch under test, with the glow backend forced
+rm "$LIVE_TMP/cfg/nvim/lua"; cp -r "$cfg_repo/lua" "$LIVE_TMP/cfg/nvim/lua"
+cat > "$LIVE_TMP/cfg/nvim/lua/plugins/markdown-tuiview.lua" <<'LUA'
+return { { "hosua/markdown-tuiview.nvim", dev = true,
+  dependencies = { { "hosua/opentui.nvim", dev = true }, { "hosua/popup.nvim", dev = true, lazy = true }, "nvim-lua/plenary.nvim" },
+  cmd = { "MarkdownTuiview", "MarkdownTuiviewToggle", "MarkdownTuiviewStop" }, opts = { backend = "glow" } } }
+LUA
 cmd() { smoke_type "$1"; smoke_keys Enter; sleep 1; }
 show() { echo "--- $1"; smoke_screen; }
-live_setup
 printf '# Title Alpha\n\nbody text\n\n- one\n- two\n' > a.md
 printf '# Other Doc\n\nzzz\n' > b.md
 live_nvim 140 32 a.md
@@ -69,5 +83,5 @@ show back-live
 chk smoke_expect 'glow: a.md'
 smoke_screen | grep -c BACKMARK | sed 's/^/  count BACKMARK (2 = live): /'
 chk smoke_reject 'E[0-9]+:'
-live_teardown; rm -rf "$XDG_CONFIG_HOME"
+live_teardown; 
 exit $rc
