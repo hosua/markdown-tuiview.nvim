@@ -90,7 +90,8 @@ require("markdown-tuiview").setup {
 - the preview is a real side window (`position`, `width`): it sits on the right (or left) edge, the same height as the editor, and does not take the cursor (`modal = false`), so typing goes on in the source and the preview follows. `position = "center"` gives a centred float
 - while the preview does not have the keyboard it ignores keys, so its legend lists only the one that brings the keyboard there (`C-w m focus`). `focus_key` (default `C-w m`, mapped in the source while the preview is open), `:MarkdownTuiview focus` and `C-w w` move into it; `e` comes back
 - `focus = "preview"` makes it a modal float that takes the cursor on open (no `focus_key`: it already has the keyboard)
-- one preview per source buffer
+- one preview per source buffer, and one app process per window: when the window that showed the source is given another markdown file (`:edit other.md`, a followed link), the preview moves to that file instead of staying on a hidden one or opening a second process. A source that is still shown in another window keeps its preview
+- the app is sent the buffer text only when it changed (`changedtick`): a save, or coming back to the window, sends nothing new. The cursor sends its line, nothing else
 - needs opentui.nvim with `ui.features.app_position`, `app_modal`, `mdview_headings` and `app_script_emit` (wave F) for all of the above. Older cores still work: a centred float, headings found through the renderer tree, `focus = "source"` takes the cursor back right after opening
 - closes when the source buffer is deleted or its last window closes (there is no take-over: that is the glow popup's)
 - `:checkhealth markdown-tuiview` says which backend is in use and why

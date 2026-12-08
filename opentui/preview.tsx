@@ -2,8 +2,9 @@
 // Lua over events. Lua owns the buffer; this file owns what is on screen.
 //
 // Events from Lua (`h:emit`):
-//   content { text, line? }  the buffer's text changed: show it, keeping the view on the same heading
-//                            (or, when the source cursor (line) is now under another heading, on that one)
+//   content { text, line?, reset? }  the buffer's text changed: show it, keeping the view on the same heading
+//                            (or, when the source cursor (line) is now under another heading, on that one);
+//                            `reset`: a different document (the source window got another file): start at its top
 //   heading { line }     the source cursor moved to this 1-based line: show the heading it is under
 // Handlers in Lua (`app.call`):
 //   goto_line { line }   ⏎: the source window goes to this line (the heading at the top of the view)
@@ -97,9 +98,10 @@ function Preview({ args }: { args: PreviewArgs }) {
     }, true);
   };
 
-  const show = (next: string, line: number | undefined) => {
-    if (next === text.current) return;
-    const a = anchorOf(heads(), pager.top());
+  const show = (next: string, line: number | undefined, reset = false) => {
+    if (next === text.current && !reset) return;
+    const a = reset ? { heading: -1, title: "", nth: 0, below: 0 } : anchorOf(heads(), pager.top());
+    if (reset) followed.current = undefined;
     text.current = next;
     setContent(next);
     restore(a, next, line);
@@ -118,7 +120,9 @@ function Preview({ args }: { args: PreviewArgs }) {
     });
   };
 
-  useAppEvent<{ text: string; line?: number }>("content", (p) => show(String(p.text), p.line === undefined ? undefined : Number(p.line)));
+  useAppEvent<{ text: string; line?: number; reset?: boolean }>("content", (p) =>
+    show(String(p.text), p.line === undefined ? undefined : Number(p.line), p.reset === true),
+  );
   useAppEvent<{ line: number }>("heading", (p) => follow(Number(p.line)));
 
   const problem = (e: Error) => app.setTitle(e.message, { danger: true });

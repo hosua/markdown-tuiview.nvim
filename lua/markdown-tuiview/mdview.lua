@@ -4,11 +4,15 @@
 ---   * TextChanged(I) sends the buffer text as a `content` event, debounced (`debounce_ms`); the app
 ---     keeps its view on the same heading.
 ---   * CursorMoved sends the cursor's line as a `heading` event; the app scrolls to its heading.
+---   * unchanged text is not sent again (`changedtick`), and the cursor line only when it moved.
+---   * `:edit` of another markdown file in the window that showed the source moves the preview to that
+---     file (one app process, not one per file); `s.src_buf` is therefore not fixed for a session.
 ---   * ⏎ in the preview calls `goto_line`: the source window jumps to the heading at the top of the view.
 ---   * `e` calls `focus_source`; `:MarkdownTuiview focus` comes back.
 ---
 --- One preview per source buffer, kept in `sessions[src_buf]`.
 local config = require "markdown-tuiview.config"
+local render = require "markdown-tuiview.render"
 
 local M = {}
 
@@ -21,6 +25,7 @@ local M = {}
 --- @field name string
 --- @field seq integer order of opening
 --- @field line integer|nil the last cursor line sent
+--- @field tick integer|nil `changedtick` of the text the app has
 local sessions = {}
 local opened = 0
 
@@ -170,14 +175,25 @@ function M.text(buf)
   return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
 end
 
+--- Send the buffer's text unless the app already has this version of it.
 --- @param s MarkdownTuiviewMdSession
-local function send_content(s)
+--- @param reset boolean|nil a different document: send it even if the tick matches, and the app starts at its top
+local function send_content(s, reset)
   if not s.handle:is_open() or not vim.api.nvim_buf_is_valid(s.src_buf) then
     return
   end
+  local tick = vim.b[s.src_buf].changedtick
+  if tick == s.tick and not reset then
+    return
+  end
+  s.tick = tick
   local win = source_win(s)
   local line = win and vim.api.nvim_win_get_cursor(win)[1] or nil
-  s.handle:emit("content", { text = M.text(s.src_buf), line = config.get().sync_scroll and line or nil })
+  s.handle:emit("content", {
+    text = M.text(s.src_buf),
+    line = config.get().sync_scroll and line or nil,
+    reset = reset or nil,
+  })
 end
 
 --- @param s MarkdownTuiviewMdSession
@@ -209,6 +225,115 @@ local function cleanup(s)
     s.timer:close()
   end
   pcall(vim.api.nvim_del_augroup_by_id, s.group)
+end
+
+--- Whether `buf` is a markdown buffer a preview can be moved to.
+--- @param buf integer
+local function can_follow(buf)
+  return vim.api.nvim_buf_is_valid(buf) and sessions[buf] == nil and render.is_markdown(vim.bo[buf].filetype)
+end
+
+local attach
+
+--- The preview's source is now `buf`: the same app shows its text. Used when the window that showed
+--- the old source was given another markdown file (`:edit other.md`, a followed link), so one app
+--- process serves the window instead of one per file.
+--- @param s MarkdownTuiviewMdSession
+--- @param buf integer
+local function follow(s, buf)
+  s.timer:stop()
+  if sessions[s.src_buf] == s then
+    sessions[s.src_buf] = nil
+  end
+  s.src_buf = buf
+  s.src_win = vim.api.nvim_get_current_win()
+  s.name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t")
+  s.line = nil
+  sessions[buf] = s
+  attach(s)
+  s.handle:set_title(s.name ~= "" and s.name or "[No Name]")
+  send_content(s, true)
+  send_cursor(s, true)
+end
+
+--- Timer-free autocmds of one preview, bound to its current source buffer (rebuilt by `follow`).
+--- @param s MarkdownTuiviewMdSession
+function attach(s)
+  local src_buf = s.src_buf
+  local function au(events, opts)
+    opts.group = s.group
+    vim.api.nvim_create_autocmd(events, opts)
+  end
+  vim.api.nvim_clear_autocmds { group = s.group }
+  au({ "TextChanged", "TextChangedI" }, {
+    buffer = src_buf,
+    callback = function()
+      s.timer:stop()
+      s.timer:start(
+        config.get().debounce_ms,
+        0,
+        vim.schedule_wrap(function()
+          if sessions[src_buf] == s then
+            send_content(s)
+          end
+        end)
+      )
+    end,
+  })
+  au("BufWritePost", {
+    buffer = src_buf,
+    callback = function()
+      send_content(s)
+    end,
+  })
+  au({ "CursorMoved", "CursorMovedI" }, {
+    buffer = src_buf,
+    callback = function()
+      send_cursor(s)
+    end,
+  })
+  -- Shown again (after `:e other` and back): remember the window, catch up.
+  au("BufWinEnter", {
+    buffer = src_buf,
+    callback = function()
+      s.src_win = vim.api.nvim_get_current_win()
+      send_content(s)
+      send_cursor(s, true)
+    end,
+  })
+  -- Another markdown file in the window that showed the source, and the source shown nowhere else:
+  -- the preview moves to it.
+  au("BufWinEnter", {
+    callback = function(ev)
+      if ev.buf == src_buf or vim.api.nvim_get_current_win() ~= s.src_win or sessions[src_buf] ~= s then
+        return
+      end
+      if vim.fn.bufwinid(src_buf) == -1 and can_follow(ev.buf) then
+        follow(s, ev.buf)
+      end
+    end,
+  })
+  -- The source is gone: nothing left to preview.
+  au({ "BufWipeout", "BufDelete" }, {
+    buffer = src_buf,
+    callback = function()
+      vim.schedule(function()
+        M.stop(src_buf)
+      end)
+    end,
+  })
+  au("WinClosed", {
+    callback = function(ev)
+      if tonumber(ev.match) ~= s.src_win then
+        return
+      end
+      vim.schedule(function()
+        if sessions[src_buf] == s and vim.fn.bufwinid(src_buf) == -1 then
+          M.stop(src_buf)
+        end
+      end)
+    end,
+  })
 end
 
 --- @param src_buf integer
@@ -244,14 +369,14 @@ function M.start(src_buf)
     src_buf = src_buf,
     src_win = vim.api.nvim_get_current_win(),
     timer = assert(vim.uv.new_timer()),
-    group = vim.api.nvim_create_augroup("markdown_tuiview_mdview_" .. src_buf, { clear = true }),
+    group = vim.api.nvim_create_augroup("markdown_tuiview_mdview_" .. (opened + 1), { clear = true }),
     name = name,
     seq = opened + 1,
   }
   opened = opened + 1
   sessions[src_buf] = s
   local spec = {
-    id = "markdown-tuiview." .. src_buf,
+    id = "markdown-tuiview." .. s.seq,
     title = name ~= "" and name or "[No Name]",
     entry = M.ENTRY,
     args = { md = M.text(src_buf), sync = cfg.sync_scroll },
@@ -274,67 +399,8 @@ function M.start(src_buf)
   end
   s.handle = handle
 
-  local function au(events, opts)
-    opts.group = s.group
-    vim.api.nvim_create_autocmd(events, opts)
-  end
-  au({ "TextChanged", "TextChangedI" }, {
-    buffer = src_buf,
-    callback = function()
-      s.timer:stop()
-      s.timer:start(
-        cfg.debounce_ms,
-        0,
-        vim.schedule_wrap(function()
-          if sessions[src_buf] == s then
-            send_content(s)
-          end
-        end)
-      )
-    end,
-  })
-  au("BufWritePost", {
-    buffer = src_buf,
-    callback = function()
-      send_content(s)
-    end,
-  })
-  au({ "CursorMoved", "CursorMovedI" }, {
-    buffer = src_buf,
-    callback = function()
-      send_cursor(s)
-    end,
-  })
-  -- Shown again (after `:e other` and back): remember the window, catch up.
-  au("BufWinEnter", {
-    buffer = src_buf,
-    callback = function()
-      s.src_win = vim.api.nvim_get_current_win()
-      send_content(s)
-      send_cursor(s, true)
-    end,
-  })
-  -- The source is gone: nothing left to preview.
-  au({ "BufWipeout", "BufDelete" }, {
-    buffer = src_buf,
-    callback = function()
-      vim.schedule(function()
-        M.stop(src_buf)
-      end)
-    end,
-  })
-  au("WinClosed", {
-    callback = function(ev)
-      if tonumber(ev.match) ~= s.src_win then
-        return
-      end
-      vim.schedule(function()
-        if sessions[src_buf] == s and vim.fn.bufwinid(src_buf) == -1 then
-          M.stop(src_buf)
-        end
-      end)
-    end,
-  })
+  s.tick = vim.b[src_buf].changedtick
+  attach(s)
   -- the first view starts at the cursor's heading (waits for the app's first frame)
   send_cursor(s, true)
   if cfg.focus == "source" and not features.app_modal then
