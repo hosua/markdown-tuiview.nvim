@@ -231,10 +231,10 @@ describe("mdview (fake host)", function()
   it("deleting the source closes the preview; no timer or autocmd is left", function()
     with_rig(function(rec)
       local buf, win = open_md()
-      eq(false, pcall(vim.api.nvim_get_autocmds, { group = "markdown_tuiview_mdview_" .. buf }))
       preview.start(buf)
       ready(rec)
-      ok(#vim.api.nvim_get_autocmds { group = "markdown_tuiview_mdview_" .. buf } > 0)
+      local group = "markdown_tuiview_mdview_" .. preview.get(buf).seq
+      ok(#vim.api.nvim_get_autocmds { group = group } > 0)
       vim.api.nvim_set_current_win(win)
       vim.cmd "enew"
       vim.cmd("bwipeout! " .. buf)
@@ -242,7 +242,7 @@ describe("mdview (fake host)", function()
         return preview.get(buf) == nil
       end, "the session to end")
       eq(0, preview.count())
-      eq(false, pcall(vim.api.nvim_get_autocmds, { group = "markdown_tuiview_mdview_" .. buf }))
+      eq(false, pcall(vim.api.nvim_get_autocmds, { group = group }))
     end)
   end)
 
@@ -296,6 +296,137 @@ describe("mdview (fake host)", function()
       require("markdown-tuiview.backend").detect = real
       ok(seen:find "opentui binary is missing", seen)
       eq(0, rec.launched)
+    end)
+  end)
+
+  local function contents(rec)
+    return vim.tbl_filter(function(e)
+      return e.name == "content"
+    end, emits(rec))
+  end
+
+  it("another markdown file in the source window moves the preview: one app process, not one per file", function()
+    -- `-u NONE` detects no filetype, and the move is for markdown files
+    local detect = vim.api.nvim_create_autocmd("BufReadPost", {
+      pattern = "*.md",
+      callback = function(ev)
+        vim.bo[ev.buf].filetype = "markdown"
+      end,
+    })
+    with_rig(function(rec)
+      local buf, win, file = open_md { "# One", "", "first" }
+      local second = vim.fn.fnamemodify(file, ":h") .. "/second.md"
+      vim.fn.writefile({ "# Second", "", "## Part", "", "text" }, second)
+      preview.start(buf)
+      ready(rec)
+      eq(1, rec.launched)
+      local group = "markdown_tuiview_mdview_" .. preview.get(buf).seq
+      vim.cmd("edit " .. vim.fn.fnameescape(second))
+      local buf2 = vim.api.nvim_get_current_buf()
+      eq(win, vim.api.nvim_get_current_win())
+      eq(1, rec.launched, "no second app process")
+      eq(1, preview.count())
+      eq(nil, preview.get(buf), "the old source has no preview of its own")
+      ok(preview.get(buf2), "the new source has it")
+      eq(buf2, preview.get(buf2).src_buf)
+      local sent = contents(rec)
+      eq(1, #sent)
+      eq("# Second\n\n## Part\n\ntext", sent[1].payload.text)
+      eq(true, sent[1].payload.reset, "the app starts the new document at its top")
+      eq("second.md", preview.get(buf2).handle.norm.title)
+      -- starting it again for the new source is a no-op
+      eq(true, preview.start(buf2))
+      eq(1, rec.launched)
+      -- the old source's autocmds are gone: it is the only group, and now bound to the new buffer
+      for _, a in ipairs(vim.api.nvim_get_autocmds { group = group }) do
+        ok(a.buflocal == false or a.buffer == buf2, "an autocmd is still bound to the old source")
+      end
+      -- and back again
+      vim.cmd("buffer " .. buf)
+      eq(1, rec.launched)
+      eq(buf, preview.get(buf).src_buf)
+      eq(1, preview.count())
+      -- an edit of the first file after the move reaches the app
+      vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "# Changed" })
+      vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+      wait(function()
+        return #contents(rec) == 3
+      end, "the edit after the move")
+      eq("# Changed\n\nfirst", contents(rec)[3].payload.text)
+    end)
+    vim.api.nvim_del_autocmd(detect)
+  end)
+
+  it("a file open in another window keeps its preview; a non-markdown file does not take it", function()
+    with_rig(function(rec)
+      local buf, win, file = open_md()
+      local other = vim.fn.fnamemodify(file, ":h") .. "/plain.txt"
+      vim.fn.writefile({ "x" }, other)
+      preview.start(buf)
+      ready(rec)
+      vim.cmd "vsplit"
+      vim.cmd("edit " .. vim.fn.fnameescape(other)) -- the new split shows another file; buf is still shown in `win`
+      ok(preview.get(buf), "still shown in the first window")
+      eq(buf, preview.get(buf).src_buf)
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("edit " .. vim.fn.fnameescape(other)) -- now buf is shown nowhere, but this is not markdown
+      eq(buf, preview.get(buf).src_buf)
+      eq(1, preview.count())
+      eq(0, #contents(rec))
+    end)
+  end)
+
+  it("text the app already has is not sent again; the cursor sends only its line", function()
+    with_rig(function(rec)
+      local lines = { "# Big" }
+      for i = 1, 3000 do
+        lines[#lines + 1] = ("line %d of a long document, with enough words in it to weigh something"):format(i)
+      end
+      local buf, win = open_md(lines)
+      preview.start(buf)
+      ready(rec)
+      local size = 0
+      -- a save, a re-entered window and an autocmd with no change in between: nothing to send
+      vim.api.nvim_exec_autocmds("BufWritePost", { buffer = buf })
+      vim.api.nvim_exec_autocmds("BufWinEnter", { buffer = buf })
+      vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+      vim.wait(60)
+      eq(0, #contents(rec), "the app has this text already")
+      -- one real edit goes once, even when the save follows
+      vim.api.nvim_buf_set_lines(buf, 1, 2, false, { "edited" })
+      vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+      wait(function()
+        return #contents(rec) == 1
+      end, "the edit")
+      vim.api.nvim_exec_autocmds("BufWritePost", { buffer = buf })
+      vim.wait(60)
+      eq(1, #contents(rec), "a save of text the app has sends nothing")
+      -- moving the cursor over the whole document sends small events only
+      for l = 2, 3000, 7 do
+        vim.api.nvim_win_set_cursor(win, { l, 0 })
+        vim.api.nvim_exec_autocmds("CursorMoved", { buffer = buf })
+      end
+      local moves = vim.tbl_filter(function(e)
+        return e.name == "heading"
+      end, emits(rec))
+      ok(#moves > 100, "the cursor events arrived")
+      for _, e in ipairs(moves) do
+        size = math.max(size, #vim.json.encode(e.payload))
+      end
+      ok(size < 40, "a cursor event is { line } only, saw " .. size .. " bytes")
+    end)
+  end)
+
+  it("stopping leaves no autocmd group, no buffer-local autocmd and no session", function()
+    with_rig(function(rec)
+      local buf = open_md()
+      preview.start(buf)
+      ready(rec)
+      local group = "markdown_tuiview_mdview_" .. preview.get(buf).seq
+      preview.stop(buf)
+      eq(0, preview.count())
+      eq(false, pcall(vim.api.nvim_get_autocmds, { group = group }))
+      eq({}, vim.api.nvim_get_autocmds { buffer = buf })
     end)
   end)
 end)
