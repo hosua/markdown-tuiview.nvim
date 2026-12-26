@@ -13,4 +13,4 @@
 │                                                                              │
 │ Usage paragraph 3: some words to fill the line and push the next heading     │
 │                                                                          36% │
-╰─────── h j k l move  ^d ^u PgUp PgDn half page  / search  q/Esc quit ────────╯
+╰──────────────────────────── / search  q/Esc quit ────────────────────────────╯

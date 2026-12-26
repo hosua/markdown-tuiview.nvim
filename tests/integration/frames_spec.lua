@@ -144,10 +144,10 @@ describe("preview frames", function()
     check({ { wait = "idle" }, { frame = "preview-legend" } }, nil, "205x12")
     local rows = vim.fn.readfile(frames.golden .. "/preview-legend.txt")
     local legend = rows[#rows]
-    for _, item in ipairs { "h j k l move", "/ search", "q/Esc quit" } do
+    for _, item in ipairs { "/ search", "q/Esc quit" } do
       ok(legend:find(item, 1, true), ("legend lacks %q: %s"):format(item, legend))
     end
-    for _, gone in ipairs { "source", "follow", "sync" } do
+    for _, gone in ipairs { "source", "follow", "sync", "move", "page", "first, last" } do
       ok(not legend:find(gone, 1, true), ("legend has %q: %s"):format(gone, legend))
     end
   end)
