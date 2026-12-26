@@ -13,4 +13,4 @@
 │                                                                              │
 │ x                                                                            │
 │                                                                          60% │
-╰─────────── h j k l move  / search  ⇥/⇧⇥ link  ^o back  q/Esc quit ───────────╯
+╰───────────── / search  Tab/Shift+Tab link  ^o back  q/Esc quit ──────────────╯

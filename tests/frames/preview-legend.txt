@@ -9,4 +9,4 @@
 │                                                                                                                                                                                                           │
 │ Install paragraph 2: some words to fill the line and push the next heading down the page.                                                                                                                 │
 │                                                                                                                                                                                                        0% │
-╰─────────────────────────── h j k l move  w b e 0 $ word, line  gg G Home End first, last  ^d ^u PgUp PgDn half page  ^f ^b page  ^e ^y scroll  1-9 count  / search  q/Esc quit ───────────────────────────╯
+╰────────────────────────────────────────────────────────────────────────────────────────── / search  q/Esc quit ───────────────────────────────────────────────────────────────────────────────────────────╯

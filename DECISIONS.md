@@ -1,5 +1,6 @@
 # Decisions
 
+- **The legend leaves out the Vim motions (2026-12-26, owner).** `h j k l`, `gg G`, paging and the like are assumed; it lists search, links, back and quit. Tab is written out (`Tab/Shift+Tab`), not drawn as an icon.
 - **The preview is a modal full-screen reader (2026-12-26, owner).** It runs on the core's `MdReader` (`ui.features.app_mdreader`), which has the cursor, the isolated search, the links and the jump list. This replaces `MdView`, `pager.ts` and the row/heading pairing in `model.ts`; entries below about those describe the old app. The window beside the source stays as `focus = "source"`.
 - **The place is kept in Lua, by file name, for the session (2026-12-26).** The app process ends with the window, so it reports `{ doc, place }` when the reader rests and before it closes. Lua does not read the place, it only hands it back.
 - **A followed markdown link moves the preview, any other file closes it (2026-12-26).** The preview is modal, so a file it cannot show would open unseen behind it.

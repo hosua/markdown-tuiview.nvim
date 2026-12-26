@@ -81,6 +81,7 @@ echo "== <leader>md covers the editor except one cell, and has the keyboard"
 smoke_type ' md'
 chk wait_screen '│ Title Alpha'
 chk wait_screen 'q/Esc quit'
+chk wait_screen '╰─+ / search  Tab/Shift\+Tab link  q/Esc quit ─+╯'
 smoke_screen | sed -n 2p | grep -qE '^ ╭.*a\.md.*╮ ?$' || bad "the top border is not on the second row"
 [ "$(rx "&filetype")" = opentui ] || bad "the preview does not have the keyboard ($(rx "&filetype"))"
 chk smoke_reject 'E[0-9]+:'

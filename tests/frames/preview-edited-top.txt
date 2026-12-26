@@ -13,4 +13,4 @@
 │ down the page.                                                               │
 │                                                                              │
 │                                                                           0% │
-╰─────── h j k l move  ^d ^u PgUp PgDn half page  / search  q/Esc quit ────────╯
+╰──────────────────────────── / search  q/Esc quit ────────────────────────────╯
