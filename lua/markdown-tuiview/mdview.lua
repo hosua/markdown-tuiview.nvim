@@ -1,14 +1,13 @@
---- The preview on opentui.nvim's markdown view: a `ui.app` (opentui/preview.tsx) that shows the buffer's
+--- The preview on opentui.nvim's markdown reader: a `ui.app` (opentui/preview.tsx) that shows the buffer's
 --- text. This is the one module of this backend that touches windows and autocmds.
 ---
----   * TextChanged(I) sends the buffer text as a `content` event, debounced (`debounce_ms`); the app
----     keeps its view on the same heading.
----   * CursorMoved sends the cursor's line as a `heading` event; the app scrolls to its heading.
+---   * by default the window covers the editor and has the keyboard until it is closed (modal);
+---     `focus = "source"` makes it a window beside the source that follows the cursor.
+---   * TextChanged(I) sends the buffer text as a `content` event, debounced (`debounce_ms`).
 ---   * unchanged text is not sent again (`changedtick`), and the cursor line only when it moved.
----   * `:edit` of another markdown file in the window that showed the source moves the preview to that
----     file (one app process, not one per file); `s.src_buf` is therefore not fixed for a session.
----   * ⏎ in the preview calls `goto_line`: the source window jumps to the heading at the top of the view.
----   * `e` calls `focus_source`; `:MarkdownTuiview focus` comes back.
+---   * the reader reports its place; the next preview of the same file in this session opens there.
+---   * another markdown file in the window that showed the source (a followed link, `:edit`) moves the
+---     preview to it (one app process, not one per file); `s.src_buf` is therefore not fixed.
 ---
 --- One preview per source buffer, kept in `sessions[src_buf]`.
 local config = require "markdown-tuiview.config"
@@ -26,7 +25,13 @@ local M = {}
 --- @field seq integer order of opening
 --- @field line integer|nil the last cursor line sent
 --- @field tick integer|nil `changedtick` of the text the app has
+--- @field modal boolean the preview has the keyboard until it is closed
+--- @field history integer[] buffers that links led away from, for C-o
+--- @field anchor string|nil the heading a followed link names in the file it opens
 local sessions = {}
+--- Where the reader was in each document, until Neovim exits.
+--- @type table<string, table>
+local places = {}
 local opened = 0
 
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
@@ -41,29 +46,58 @@ local function valid_win(w)
   return w ~= nil and vim.api.nvim_win_is_valid(w)
 end
 
+--- What this machine shows better than an editor does.
+local MEDIA = {}
+for _, ext in ipairs { "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "pdf", "mp4", "webm", "mov", "mp3" } do
+  MEDIA[ext] = true
+end
+
 --- Where a link in the preview goes. Pure apart from reading the file system.
 --- @param href string the link as written
 --- @param dir string the directory of the source file
---- @return { kind: "web"|"file"|"anchor"|"none", target: string|nil, why: string|nil }
+--- @return { kind: "web"|"media"|"file"|"anchor"|"none", target: string|nil, anchor: string|nil, why: string|nil }
 function M.resolve_link(href, dir)
   if type(href) ~= "string" or href == "" then
     return { kind = "none", why = "the link has no target" }
   end
-  if href:match "^https?://" then
+  if href:match "^https?://" or href:match "^mailto:" then
     return { kind = "web", target = href }
   end
   if href:sub(1, 1) == "#" then
-    return { kind = "anchor", why = "a link to a heading of this page: use ⏎ on the heading instead" }
+    return { kind = "anchor", anchor = href:sub(2) }
   end
   if href:match "^%a[%w+.-]*:" then
     return { kind = "none", why = ("cannot follow %s"):format(href) }
   end
-  local path = href:gsub("#.*$", "")
-  path = vim.fn.fnamemodify(path:sub(1, 1) == "/" and path or (dir .. "/" .. path), ":p")
-  if vim.uv.fs_stat(path) then
-    return { kind = "file", target = path }
+  local file, anchor = href:match "^([^#]*)#?(.*)$"
+  local function at(path)
+    return vim.fn.fnamemodify(path:sub(1, 1) == "/" and path or (dir .. "/" .. path), ":p")
   end
-  return { kind = "none", why = ("no such file: %s"):format(vim.fn.fnamemodify(path, ":~")) }
+  -- `my%20file.md` is `my file.md`, unless a file is really called that
+  for _, path in ipairs { at(file), at(vim.uri_decode(file)) } do
+    if vim.uv.fs_stat(path) then
+      local media = MEDIA[vim.fn.fnamemodify(path, ":e"):lower()]
+      return { kind = media and "media" or "file", target = path, anchor = anchor ~= "" and anchor or nil }
+    end
+  end
+  return { kind = "none", why = ("no such file: %s"):format(vim.fn.fnamemodify(at(file), ":~")) }
+end
+
+--- The name a document's place is kept under.
+--- @param buf integer
+local function doc_of(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  return name ~= "" and name or ("buffer " .. buf)
+end
+
+--- How the app opens this document: an anchor, else the place it was left at, else the source cursor's heading.
+--- @param s MarkdownTuiviewMdSession
+--- @param line integer|nil
+local function page_of(s, line)
+  local doc = doc_of(s.src_buf)
+  local page = { doc = doc, anchor = s.anchor, place = places[doc], line = line, back = #s.history > 0 }
+  s.anchor = nil
+  return page
 end
 
 --- The window to put the cursor in: where the source was last shown, else any window showing it.
@@ -82,27 +116,19 @@ end
 
 --- Send the cursor to the source window (out of the preview's terminal mode).
 --- @param s MarkdownTuiviewMdSession
---- @param line integer|nil
 --- @return boolean
-local function to_source(s, line)
+local function to_source(s)
   local win = source_win(s)
   if not win then
     return false
   end
   vim.api.nvim_set_current_win(win)
   vim.cmd.stopinsert()
-  if line then
-    local last = vim.api.nvim_buf_line_count(s.src_buf)
-    pcall(vim.api.nvim_win_set_cursor, win, { math.max(1, math.min(line, last)), 0 })
-    vim.api.nvim_win_call(win, function()
-      vim.cmd "normal! zvzz"
-    end)
-  end
   return true
 end
 
 --- The window fields for `ui.app`, from the config and what the core can do (`ui.features`). A core
---- with `app_position` pins the window to the side; one with `app_modal` lets it open without taking
+--- with `app_full` covers the editor, one with `app_position` pins the window to a side, one with `app_modal` lets it open without taking
 --- the cursor and maps the focus key. An older core gets the centred window it always had.
 --- @param cfg MarkdownTuiviewConfig
 --- @param features table|nil
@@ -110,7 +136,9 @@ end
 function M.app_fields(cfg, features)
   features = features or {}
   local out = {}
-  if features.app_position and cfg.position ~= "center" then
+  if cfg.position == "full" and features.app_full then
+    out.position = "full"
+  elseif features.app_position and cfg.position ~= "center" and cfg.position ~= "full" then
     out.position = cfg.position
     out.size = cfg.width
   elseif features.app_position then
@@ -127,17 +155,66 @@ function M.app_fields(cfg, features)
   return out
 end
 
+--- Show a buffer or file in the source window. The cursor goes there too unless the preview is modal.
+--- @param s MarkdownTuiviewMdSession
+--- @param cmd fun()
+--- @return string|nil problem
+local function in_source(s, cmd)
+  local win = source_win(s)
+  if not win then
+    return "the source is not shown in any window"
+  end
+  local went, err
+  if s.modal then
+    went, err = pcall(vim.api.nvim_win_call, win, cmd)
+  else
+    to_source(s)
+    went, err = pcall(cmd)
+  end
+  if not went then
+    return (tostring(err):gsub("^.-(E%d+:)", "%1"):gsub("\n.*", ""))
+  end
+end
+
+--- Open the file a link names.
+--- @param s MarkdownTuiviewMdSession
+--- @param to { target: string, anchor: string|nil }
+local function open_file(s, to)
+  local from = s.src_buf
+  if vim.fn.bufnr(to.target) == from then
+    return { ok = true, anchor = to.anchor }
+  end
+  local function edit()
+    vim.cmd.edit(vim.fn.fnameescape(to.target))
+  end
+  local ft = vim.filetype.match { filename = to.target }
+  if s.modal and not (ft and render.is_markdown(ft)) then
+    -- nothing the preview can show: make room for the editor
+    local win = source_win(s)
+    M.stop(from)
+    if win then
+      vim.api.nvim_set_current_win(win)
+    end
+    edit()
+    return { ok = true }
+  end
+  s.anchor = to.anchor
+  s.history[#s.history + 1] = from
+  local err = in_source(s, edit)
+  if err or s.src_buf == from then
+    table.remove(s.history)
+    s.anchor = nil
+  end
+  return err and { error = err } or { ok = true }
+end
+
 --- The handlers the app may call (the only Lua it can reach).
 --- @param s MarkdownTuiviewMdSession
 local function handlers(s)
   return {
-    goto_line = function(p)
-      local line = type(p) == "table" and tonumber(p.line) or nil
-      if not line then
-        return { error = "goto_line needs { line }" }
-      end
-      if not to_source(s, math.floor(line)) then
-        return { error = "the source is not shown in any window" }
+    place = function(p)
+      if type(p) == "table" and type(p.doc) == "string" and type(p.place) == "table" then
+        places[p.doc] = p.place
       end
       return { ok = true }
     end,
@@ -147,21 +224,29 @@ local function handlers(s)
       end
       return { ok = true }
     end,
+    back = function()
+      local buf = table.remove(s.history)
+      if not buf or not vim.api.nvim_buf_is_valid(buf) then
+        return { error = "nothing to go back to" }
+      end
+      local err = in_source(s, function()
+        vim.cmd.buffer(buf)
+      end)
+      return err and { error = err } or { ok = true }
+    end,
     link = function(p)
       local dir = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(s.src_buf), ":p:h")
       local to = M.resolve_link(type(p) == "table" and p.href or nil, dir)
-      if to.kind == "web" then
+      if to.kind == "web" or to.kind == "media" then
         local cmd, err = vim.ui.open(to.target)
         if not cmd then
           return { error = err or ("could not open " .. to.target) }
         end
         return { ok = true }
       elseif to.kind == "file" then
-        if not to_source(s) then
-          return { error = "the source is not shown in any window" }
-        end
-        vim.cmd.edit(vim.fn.fnameescape(to.target))
-        return { ok = true }
+        return open_file(s, to)
+      elseif to.kind == "anchor" then
+        return { ok = true, anchor = to.anchor }
       end
       return { error = to.why }
     end,
@@ -177,13 +262,13 @@ end
 
 --- Send the buffer's text unless the app already has this version of it.
 --- @param s MarkdownTuiviewMdSession
---- @param reset boolean|nil a different document: send it even if the tick matches, and the app starts at its top
-local function send_content(s, reset)
+--- @param other boolean|nil a different document: send it even if the tick matches, with where to open it
+local function send_content(s, other)
   if not s.handle:is_open() or not vim.api.nvim_buf_is_valid(s.src_buf) then
     return
   end
   local tick = vim.b[s.src_buf].changedtick
-  if tick == s.tick and not reset then
+  if tick == s.tick and not other then
     return
   end
   s.tick = tick
@@ -192,14 +277,15 @@ local function send_content(s, reset)
   s.handle:emit("content", {
     text = M.text(s.src_buf),
     line = config.get().sync_scroll and line or nil,
-    reset = reset or nil,
+    page = other and page_of(s, config.get().sync_scroll and line or nil) or nil,
   })
 end
 
 --- @param s MarkdownTuiviewMdSession
 --- @param force boolean|nil send even when the line did not change
 local function send_cursor(s, force)
-  if not config.get().sync_scroll or not s.handle:is_open() then
+  -- a modal preview is what the user moves, not the source behind it
+  if s.modal or not config.get().sync_scroll or not s.handle:is_open() then
     return
   end
   local win = source_win(s)
@@ -372,6 +458,7 @@ function M.start(src_buf)
     group = vim.api.nvim_create_augroup("markdown_tuiview_mdview_" .. (opened + 1), { clear = true }),
     name = name,
     seq = opened + 1,
+    history = {},
   }
   opened = opened + 1
   sessions[src_buf] = s
@@ -379,7 +466,11 @@ function M.start(src_buf)
     id = "markdown-tuiview." .. s.seq,
     title = name ~= "" and name or "[No Name]",
     entry = M.ENTRY,
-    args = { md = M.text(src_buf), sync = cfg.sync_scroll },
+    args = {
+      md = M.text(src_buf),
+      sync = cfg.sync_scroll,
+      page = page_of(s, cfg.sync_scroll and vim.api.nvim_win_get_cursor(0)[1] or nil),
+    },
     handlers = handlers(s),
     on_close = function()
       cleanup(s)
@@ -389,6 +480,8 @@ function M.start(src_buf)
   for k, v in pairs(M.app_fields(cfg, features)) do
     spec[k] = v
   end
+  s.modal = cfg.focus ~= "source"
+  spec.args.side = not s.modal or nil
   -- an unfocused window ignores its keys, so the app lists only this one
   spec.args.focus_key = spec.focus_key
   local called, handle = pcall(ui.app, spec)

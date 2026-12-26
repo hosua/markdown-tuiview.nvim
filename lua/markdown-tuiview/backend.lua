@@ -1,10 +1,10 @@
---- Which preview runs: the opentui.nvim markdown view ("mdview") or glow. Pure given what the
+--- Which preview runs: the opentui.nvim markdown reader ("mdview") or glow. Pure given what the
 --- machine has (`M.detect`), so the choice and the words that explain it are tested without either.
 local M = {}
 
 --- What this machine has.
 --- @class MarkdownTuiviewHave
---- @field mdview boolean the core's app view works: ui.features.app_mdview and the binary
+--- @field mdview boolean the core's app view works: ui.features.app_mdreader and the binary
 --- @field mdview_why string|nil why not
 --- @field glow boolean
 --- @field glow_why string|nil
@@ -18,8 +18,8 @@ function M.detect()
   local got, ui = pcall(require, "opentui.ui")
   if not got then
     have.mdview_why = "opentui.nvim is not installed"
-  elseif not (ui.features and ui.features.app_mdview) then
-    have.mdview_why = "opentui.nvim is too old (no app_mdview)"
+  elseif not (ui.features and ui.features.app_mdreader) then
+    have.mdview_why = "opentui.nvim is too old (no app_mdreader)"
   else
     local ok_bin, bin = pcall(function()
       return require("opentui").bin()

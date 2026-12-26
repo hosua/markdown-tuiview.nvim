@@ -29,8 +29,6 @@ end
 
 local notes, edited = read "notes.md", read "notes_edited.md"
 local TYPED = line_of(edited, "## Before usage")
--- A frame after an emit shows the status line's `%` as it was: MdView re-reads it on a key or a 200 ms
--- timer and the test renderer has no clock (DECISIONS.md).
 local CONFIG = line_of(notes, "## Config")
 
 --- The events Lua sends: the cursor moved to a line, the buffer changed (with the cursor's line, when it rides along).
@@ -39,6 +37,14 @@ local function heading(line)
 end
 local function content(text, line)
   return { emit = "content", payload = { text = text, line = line } }
+end
+local function keys(...)
+  local out = { { wait = "idle" } }
+  for _, k in ipairs { ... } do
+    out[#out + 1] = { key = k }
+  end
+  out[#out + 1] = { wait = "idle" }
+  return out
 end
 
 local function check(steps, args, size, theme)
@@ -111,18 +117,38 @@ describe("preview frames", function()
     ok(has("preview-edited-top", "A new paragraph added above everything."))
   end)
 
-  it("s turns scroll sync off: the cursor no longer moves the view", function()
-    check { { wait = "idle" }, { key = "s" }, heading(CONFIG), { wait = "idle" }, { frame = "preview-nosync" } }
-    ok(has("preview-nosync", "Intro for the notes."), "still at the top")
+  it("Tab goes to a link, ⏎ on a heading link goes to the heading", function()
+    local md = "# Top\n\n- [Far away](#far)\n- [Other](other.md)\n\n"
+      .. ("text\n\n"):rep(20)
+      .. "## Far\n\nend\n\n"
+      .. ("x\n\n"):rep(20)
+    local steps = keys "tab"
+    steps[#steps + 1] = { frame = "preview-link" }
+    vim.list_extend(steps, keys "return")
+    steps[#steps + 1] = { frame = "preview-anchor" }
+    check(steps, { md = md })
+    local rows = body "preview-link"
+    ok(rows[#rows]:find("1/2  → #far", 1, true), rows[#rows])
+    ok(body("preview-anchor")[1]:find("Far", 1, true), "the heading is the first row")
   end)
 
-  it("rule 07: the legend lists every key that does something, and only those", function()
+  it("the search prompt sits on the bottom row and counts per key", function()
+    local steps = keys("/", "o", "n")
+    steps[#steps + 1] = { frame = "preview-search" }
+    check(steps)
+    local rows = body "preview-search"
+    ok(rows[#rows]:find "/on█  %d+/%d+", rows[#rows])
+  end)
+
+  it("rule 07: the legend lists the keys that do something, not the obvious ⏎", function()
     check({ { wait = "idle" }, { frame = "preview-legend" } }, nil, "205x12")
     local rows = vim.fn.readfile(frames.golden .. "/preview-legend.txt")
     local legend = rows[#rows]
-    for _, item in ipairs { "j k move", "⏎ jump", "s unsync", "e source", "q/Esc quit" } do
+    for _, item in ipairs { "h j k l move", "/ search", "q/Esc quit" } do
       ok(legend:find(item, 1, true), ("legend lacks %q: %s"):format(item, legend))
     end
-    ok(not legend:find("E ", 1, true) and not legend:find("F ", 1, true), "no hidden key is listed: " .. legend)
+    for _, gone in ipairs { "source", "follow", "sync" } do
+      ok(not legend:find(gone, 1, true), ("legend has %q: %s"):format(gone, legend))
+    end
   end)
 end)
