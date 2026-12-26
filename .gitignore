@@ -2,3 +2,7 @@
 .luarc.json
 doc/tags
 .memory/MEMORY.db
+
+# the browser preview
+node_modules/
+app/.next/

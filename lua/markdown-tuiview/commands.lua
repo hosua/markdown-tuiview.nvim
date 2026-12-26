@@ -12,6 +12,9 @@ M.subcommands = {
   stop = function()
     require("markdown-tuiview").stop()
   end,
+  browser = function()
+    require("markdown-tuiview.browser").toggle()
+  end,
   focus = function()
     require("markdown-tuiview").focus()
   end,

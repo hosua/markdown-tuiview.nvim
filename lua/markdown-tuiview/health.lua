@@ -21,27 +21,28 @@ function M.check()
   h.start "markdown-tuiview: backend"
   if which then
     h.ok(
-      ("using %s (backend = %q)"):format(which == "mdview" and "the opentui.nvim markdown view" or "glow", cfg.backend)
+      ("using %s (backend = %q)"):format(
+        which == "mdview" and "the opentui.nvim markdown reader" or "glow",
+        cfg.backend
+      )
     )
   else
     h.error(why, { "install opentui.nvim and run :OpenTUI build, or install glow" })
   end
 
-  h.start "markdown-tuiview: opentui.nvim markdown view"
+  h.start "markdown-tuiview: opentui.nvim markdown reader"
   if have.mdview then
-    h.ok "opentui.nvim with ui.app on MdView, and its binary"
+    h.ok "opentui.nvim with MdReader, and its binary"
     local features = require("opentui.ui").features
     local missing = vim.tbl_filter(function(name)
       return not features[name]
-    end, { "app_position", "app_modal", "mdview_headings", "app_script_emit" })
+    end, { "app_full", "app_position", "app_modal", "app_script_emit" })
     if #missing == 0 then
-      h.ok "opentui.nvim has the side window, the heading api and the script emit step"
+      h.ok "opentui.nvim has the full and the side window and the script emit step"
     else
       h.warn(
-        "this opentui.nvim lacks "
-          .. table.concat(missing, ", ")
-          .. ": the preview is a centred float that takes the cursor",
-        { "update opentui.nvim (wave F or later)" }
+        "this opentui.nvim lacks " .. table.concat(missing, ", ") .. ": the preview is a centred float",
+        { "update opentui.nvim" }
       )
     end
   else
@@ -60,6 +61,15 @@ function M.check()
     local report = which == "mdview" and h.info or h.error
     report(have.glow_why .. (which == "mdview" and " (optional: only the fallback)" or ""))
   end
+  h.start "markdown-tuiview: browser preview"
+  local why = require("markdown-tuiview.browser").problem()
+  if why then
+    h.warn(why)
+  else
+    h.ok "node and the server's packages are installed"
+  end
+
+  h.start "markdown-tuiview: popup.nvim"
   if pcall(require, "popup.float") then
     h.ok "popup.nvim found (the glow popup and the opentui.nvim float)"
   else

@@ -1,0 +1,16 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Top                                                                          │
+│                                                                              │
+│ - Far away (#far)                                                            │
+│ - Other (other.md)                                                           │
+│                                                                              │
+│ text                                                                         │
+│                                                                              │
+│ text                                                                         │
+│                                                                              │
+│ text                                                                         │
+│                                                                              │
+│ text                                                                         │
+│                                                                              │
+│ 1/2  → #far                                                               0% │
+╰── h j k l move  ^d ^u PgUp PgDn half page  / search  ⇥/⇧⇥ link  q/Esc quit ──╯

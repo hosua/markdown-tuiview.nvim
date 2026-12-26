@@ -1,9 +1,15 @@
 local mdview = require "markdown-tuiview.mdview"
 local config = require "markdown-tuiview.config"
 
-local NEW = { app_position = true, app_modal = true }
+local NEW = { app_full = true, app_position = true, app_modal = true }
 
 describe("mdview.app_fields: the window the config asks for", function()
+  it("the default: the whole editor, with the keyboard", function()
+    eq({ position = "full", modal = true }, mdview.app_fields(config.resolve(), NEW))
+    local old = mdview.app_fields(config.resolve(), { app_position = true, app_modal = true })
+    eq("center", old.position, "a core without `full`")
+  end)
+
   it("a side window: position and size from the config, modal = false, the focus key", function()
     local cfg = config.resolve { position = "right", width = 0.4, focus = "source", focus_key = "<C-w>m" }
     eq({ position = "right", size = 0.4, modal = false, focus_key = "<C-w>m" }, mdview.app_fields(cfg, NEW))
@@ -30,14 +36,5 @@ describe("mdview.app_fields: the window the config asks for", function()
     local cfg = config.resolve { position = "right", width = 0.5, height = 0.9, focus = "source" }
     eq({ width = 0.5, height = 0.9 }, mdview.app_fields(cfg, {}))
     eq({ width = 0.5, height = 0.9 }, mdview.app_fields(cfg, nil))
-  end)
-end)
-
-describe("config: the side window", function()
-  it("the defaults: a window on the right that leaves the keyboard in the source", function()
-    local cfg = config.resolve()
-    eq("right", cfg.position)
-    eq("source", cfg.focus)
-    eq("<C-w>m", cfg.focus_key)
   end)
 end)

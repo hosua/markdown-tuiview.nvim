@@ -1,3 +1,8 @@
+if vim.fn.executable "glow" ~= 1 then
+  io.stdout:write "skip preview popup: glow is not installed\n"
+  return
+end
+
 local preview = require "markdown-tuiview.preview"
 local config = require "markdown-tuiview.config"
 

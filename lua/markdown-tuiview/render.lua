@@ -38,6 +38,9 @@ end
 --- @param min_width integer|nil
 --- @return { row: integer, col: integer, width: integer, height: integer }
 function M.layout(cfg, editor, min_width)
+  if cfg.position == "full" then
+    return { row = 1, col = 1, width = math.max(1, editor.width - 4), height = math.max(3, editor.height - 4) }
+  end
   local max_w = math.max(1, editor.width - 2)
   local width = math.min(math.max(M.split_width(cfg.width, editor.width) - 2, min_width or 0), max_w)
   local height = math.max(3, math.min(M.popup_height(cfg.height, editor.height) - 2, editor.height - 2))

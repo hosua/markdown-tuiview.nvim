@@ -5,32 +5,32 @@ local M = {}
 
 --- @class MarkdownTuiviewConfig
 M.defaults = {
-  -- Which preview to use. "auto": the opentui.nvim markdown view when it and its binary are
+  -- Which preview to use. "auto": the opentui.nvim markdown reader when it and its binary are
   -- there, else glow. "mdview" or "glow" insist on one (and say so when it is missing).
   backend = "auto", -- "auto" | "mdview" | "glow"
-  -- Where the keyboard is after the preview opens (mdview only): in the source ("source": the preview
-  -- is a side window that stays open while you edit) or in the preview ("preview": `e` goes back to the source).
-  focus = "source", -- "source" | "preview"
-  -- A normal-mode key in the source that moves the cursor into the preview; false for none. Used when
-  -- focus = "source" (the window then does not take the cursor); `:MarkdownTuiview focus` and <C-w>w do the same.
+  -- Where the preview sits. "full" covers the editor except one cell on every side.
+  position = "full", -- "full" | "right" | "left" | "center"
+  -- Where the keyboard is (mdview only). "preview": in the preview until it is closed, nothing else can be
+  -- focused. "source": the preview is a window beside the text you go on editing, and follows the cursor.
+  focus = "preview", -- "preview" | "source"
+  -- With focus = "source": a normal-mode key that moves the cursor into the preview; false for none.
   focus_key = "<C-w>m", -- string | false
   -- glow style name or path to a style JSON ("auto" follows the terminal). glow only.
   style = "auto",
-  -- Width, border included: a fraction of the editor (0 < w <= 1) or a column count (> 1). For a window on
-  -- the right or left this is its size; a centred window also takes `height`.
+  -- Width of a window that is not "full", border included: a fraction of the editor (0 < w <= 1) or columns (> 1).
   width = 0.5,
   -- Height of a centred window, border included: a fraction of the usable editor rows or a row count (> 1).
-  -- A window on the right or left fills the editor's height.
   height = 0.9,
-  -- Where the preview sits.
-  position = "right", -- "right" | "left" | "center"
   -- Quiet time after the last TextChanged before the preview updates.
   debounce_ms = 150,
   -- When the source buffer is deleted or its last window closes, keep the
   -- rendered preview as a normal `glow://<name>` buffer instead of closing it. glow only.
   takeover = true,
-  -- Move the preview to the cursor's place in the source: its heading (mdview), or the relative position (glow).
+  -- Open at the heading the source cursor is under (a file previewed before opens where you left it), and
+  -- with focus = "source" keep following it. glow: the relative position.
   sync_scroll = true,
+  -- Say once per markdown file which keys open the previews (it reads your mappings).
+  hint = true,
 }
 
 local resolved

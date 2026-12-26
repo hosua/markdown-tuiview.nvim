@@ -6,10 +6,11 @@ local M = {}
 
 --- @param opts table|nil user overrides, merged over config.defaults
 function M.setup(opts)
-  require("markdown-tuiview.config").resolve(opts)
+  local cfg = require("markdown-tuiview.config").resolve(opts)
+  require("markdown-tuiview.hint").setup(cfg.hint)
 end
 
---- Open the glow preview for the current (or given) buffer.
+--- Open the preview for the current (or given) buffer.
 function M.start(buf)
   return require("markdown-tuiview.preview").start(buf)
 end
@@ -21,6 +22,11 @@ end
 
 function M.toggle(buf)
   return require("markdown-tuiview.preview").toggle(buf)
+end
+
+--- Open the current buffer's page in the browser, or close the browser preview.
+function M.browser()
+  return require("markdown-tuiview.browser").toggle()
 end
 
 --- Jump into the preview popup of the current (or given) buffer.

@@ -19,8 +19,8 @@ end, {
 
 vim.api.nvim_create_user_command("MarkdownTuiviewToggle", function()
   require("markdown-tuiview").toggle()
-end, { desc = "markdown-tuiview: toggle the glow preview" })
+end, { desc = "markdown-tuiview: toggle the preview" })
 
 vim.api.nvim_create_user_command("MarkdownTuiviewStop", function()
   require("markdown-tuiview").stop()
-end, { desc = "markdown-tuiview: close the glow preview" })
+end, { desc = "markdown-tuiview: close the preview" })
